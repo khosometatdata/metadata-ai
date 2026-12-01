@@ -1,7 +1,7 @@
 # MetaForge AI: Production Deployment Guide
 
 ## Overview
-This document provides the complete roadmap and implementation details for migrating the MetaForge AI MVP from a localStorage-only prototype to a production-ready SaaS deployed on Cloudflare, GitHub, and Supabase (all free tier).
+This document provides the complete roadmap and implementation details for migrating the MetaForge AI MVP from a localStorage-only prototype to aroduction-ready SaaS deployed on Cloudflare, GitHub, and Supabase (all free tier).
 
 ---
 

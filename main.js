@@ -132,7 +132,7 @@ const showAuthScreen = () => {
   `
 
   // Set up event listeners
-  document.getElementById('signInBtn').addEventListener('click', () => {
+  document.getElementById('signInBtn').addEventListener('click', async () => {
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'email',
       options: {
@@ -142,7 +142,7 @@ const showAuthScreen = () => {
     if (error) console.error('Sign in error:', error)
   })
 
-  document.getElementById('signUpBtn').addEventListener('click', () => {
+  document.getElementById('signUpBtn').addEventListener('click', async () => {
     const { data, error } = await supabase.auth.signUp({
       email: 'user@example.com',  // Should come from form input
       password: 'password123',      // Should come from form input

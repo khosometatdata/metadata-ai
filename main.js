@@ -1,4 +1,5 @@
-import { supabase, signUp, signIn, signOut, resetPassword, getUserProfile, getUserPreferences } from './supabase-client.js'
+import { supabase, signUp, signIn, signOut, resetPassword } from './supabase-client.js'
+import { startApp } from './app-shell.js'
 
 const root = document.getElementById('root')
 
@@ -92,28 +93,15 @@ const authScreen = (mode = 'login') => {
   })
 }
 
-const dashboard = async session => {
-  const [profile, preferences] = await Promise.all([getUserProfile(), getUserPreferences()])
-  root.innerHTML = styles + `
-  <div class="dashboard">
-    <header class="topbar"><strong>MetaForge AI</strong><button id="logout" class="btn btn-secondary logout">Log out</button></header>
-    <main class="dashboard-main">
-      <section class="welcome"><h1>Welcome, ${esc(profile?.full_name || session.user.email)}</h1><p>Your Supabase account is connected successfully.</p></section>
-      <div class="cards">
-        <div class="card"><strong>Account</strong><p><small>${esc(session.user.email)}</small></p></div>
-        <div class="card"><strong>Plan</strong><p><small>Free</small></p></div>
-        <div class="card"><strong>Theme</strong><p><small>${esc(preferences?.theme || 'light')}</small></p></div>
-      </div>
-    </main>
-  </div>`
-  document.getElementById('logout').onclick = async () => { await signOut(); window.location.reload() }
-}
-
 async function bootstrap() {
   try {
     const { data: { session } } = await supabase.auth.getSession()
-    if (session) await dashboard(session)
-    else authScreen('login')
+    if (session) {
+      const started = await startApp(root)
+      if (!started) authScreen('login')
+    } else {
+      authScreen('login')
+    }
   } catch (error) {
     root.innerHTML = styles + `<div class="auth-wrap"><div class="auth-card"><h2>Configuration error</h2><p>${esc(error.message)}</p></div></div>`
   }

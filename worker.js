@@ -1,0 +1,40 @@
+const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'}})
+
+export default {
+  async fetch(request, env) {
+    if (request.method === 'OPTIONS') return json({},204)
+    const url=new URL(request.url)
+    if (url.pathname !== '/api/generate') return json({error:'Not found'},404)
+    if (request.method !== 'POST') return json({error:'Method not allowed'},405)
+    if (!env.GEMINI_API_KEY) return json({error:'Gemini service is not configured'},503)
+
+    const auth=request.headers.get('authorization') || ''
+    if (!auth.toLowerCase().startsWith('bearer ')) return json({error:'Authentication required'},401)
+
+    const body=await request.json().catch(()=>null)
+    if (!body || !body.imageBase64 || !body.mimeType) return json({error:'imageBase64 and mimeType are required'},400)
+
+    const keywordCount=Math.min(Math.max(Number(body.keywordCount)||25,5),100)
+    const prompt=`Analyze this stock image and return JSON only. Generate a concise commercial stock-image title and exactly ${keywordCount} relevant single-word or short-phrase keywords. Avoid brands, copyrighted characters, unsupported claims, duplicates, and keyword stuffing. Return: {"title":"...","keywords":["..."]}.`
+
+    const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+encodeURIComponent(env.GEMINI_API_KEY),{
+      method:'POST',
+      headers:{'content-type':'application/json'},
+      body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:body.mimeType,data:body.imageBase64}}]}],generationConfig:{responseMimeType:'application/json',temperature:0.4}})
+    })
+    if(!response.ok){
+      const detail=await response.text()
+      return json({error:'Gemini request failed',detail:detail.slice(0,500)},502)
+    }
+    const result=await response.json()
+    const text=result?.candidates?.[0]?.content?.parts?.find(p=>p.text)?.text
+    if(!text)return json({error:'Gemini returned no metadata'},502)
+    try{
+      const parsed=JSON.parse(text)
+      if(!parsed.title || !Array.isArray(parsed.keywords)) throw new Error('Invalid metadata')
+      return json({title:String(parsed.title),keywords:parsed.keywords.map(String).slice(0,keywordCount)})
+    }catch{
+      return json({error:'Gemini returned invalid metadata'},502)
+    }
+  }
+}

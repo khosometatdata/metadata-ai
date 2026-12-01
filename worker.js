@@ -17,6 +17,12 @@ export default {
       })
     }
 
+    // Let Cloudflare serve the Vite-built frontend assets.
+    // Only /api/* routes are handled by this Worker API.
+    if (!url.pathname.startsWith('/api/')) {
+      return env.ASSETS.fetch(request)
+    }
+
     if (url.pathname !== '/api/generate') return json({error:'Not found'},404)
     if (request.method !== 'POST') return json({error:'Method not allowed'},405)
     if (!env.GEMINI_API_KEY) return json({error:'Gemini service is not configured'},503)

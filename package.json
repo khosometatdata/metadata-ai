@@ -1,0 +1,30 @@
+{
+  "name": "metaforge-ai",
+  "version": "1.0.0",
+  "description": "MetaForge AI - SaaS platform for AI-powered metadata management",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "keywords": [
+    "ai",
+    "metadata",
+    "saas",
+    "supabase",
+    "cloudflare"
+  ],
+  "author": "MetaForge AI Team",
+  "license": "MIT",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.0",
+    "idb": "^7.1.1"  // lightweight IndexedDB wrapper for offline-first
+  },
+  "devDependencies": {
+    "vite": "^5.2.0",
+    "eslint": "^8.57.0",
+    "vite-plugin-svgr": "^4.2.0"
+  }
+}

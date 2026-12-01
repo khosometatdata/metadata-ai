@@ -1,3 +1,8 @@
+/**
+ * @type {import('vite').UserConfig}
+ * Vite configuration for MetaForge AI
+ */
+
 import { defineConfig } from 'vite'
 
 export default defineConfig({

@@ -7,142 +7,121 @@ if (!supabaseUrl || !supabaseAnonKey) {
   console.error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY. Configure them in Cloudflare Pages.')
 }
 
-export const supabase = createClient(supabaseUrl || '', supabaseAnonKey || '')
+export const supabase = createClient(supabaseUrl || 'https://placeholder.invalid', supabaseAnonKey || 'placeholder')
 
-export const initializeSupabase = async () => {
-  const { data: { session }, error } = await supabase.auth.getSession()
-  if (error) {
-    console.error('Supabase session error:', error)
-    return false
-  }
-  if (!session) return true
-
-  const migrations = []
-  const profile = localStorage.getItem('userProfile')
-  if (profile) {
-    try {
-      migrations.push(supabase.from('profiles').upsert({
-        id: session.user.id,
-        ...JSON.parse(profile),
-        updated_at: new Date().toISOString()
-      }))
-    } catch (e) {
-      console.error('Profile migration error:', e)
-    }
-  }
-
-  const appState = localStorage.getItem('appState')
-  if (appState) {
-    try {
-      migrations.push(supabase.from('user_preferences').upsert({
-        id: session.user.id,
-        ...JSON.parse(appState),
-        updated_at: new Date().toISOString()
-      }))
-    } catch (e) {
-      console.error('App state migration error:', e)
-    }
-  }
-
-  if (migrations.length) {
-    const results = await Promise.all(migrations)
-    results.forEach(result => {
-      if (result.error) console.error('Supabase migration error:', result.error)
-    })
-  }
-  return true
+export const getSession = async () => {
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw error
+  return data.session
 }
 
 export const getUserProfile = async () => {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await getSession()
   if (!session) return null
   const { data, error } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle()
-  if (error) {
-    console.error('Error fetching profile:', error)
-    return null
-  }
+  if (error) throw error
   return data
 }
 
 export const saveUserProfile = async (profileData) => {
-  const { data: { session } } = await supabase.auth.getSession()
-  if (!session) return false
-  const { error } = await supabase.from('profiles').upsert({
+  const session = await getSession()
+  if (!session) throw new Error('You must be signed in.')
+  const { data, error } = await supabase.from('profiles').upsert({
     id: session.user.id,
+    email: session.user.email,
     ...profileData,
     updated_at: new Date().toISOString()
-  })
-  if (error) {
-    console.error('Error saving profile:', error)
-    return false
-  }
-  return true
+  }).select().single()
+  if (error) throw error
+  return data
 }
 
 export const getUserPreferences = async () => {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await getSession()
   if (!session) return null
-  const { data, error } = await supabase.from('user_preferences').select('*').eq('id', session.user.id).maybeSingle()
-  if (error) {
-    console.error('Error fetching preferences:', error)
-    return null
-  }
+  const { data, error } = await supabase.from('user_settings').select('*').eq('user_id', session.user.id).maybeSingle()
+  if (error) throw error
   return data
 }
 
 export const saveUserPreferences = async (preferences) => {
-  const { data: { session } } = await supabase.auth.getSession()
-  if (!session) return false
-  const { error } = await supabase.from('user_preferences').upsert({
-    id: session.user.id,
+  const session = await getSession()
+  if (!session) throw new Error('You must be signed in.')
+  const { data, error } = await supabase.from('user_settings').upsert({
+    user_id: session.user.id,
     ...preferences,
     updated_at: new Date().toISOString()
-  })
-  if (error) {
-    console.error('Error saving preferences:', error)
-    return false
-  }
-  return true
+  }).select().single()
+  if (error) throw error
+  return data
 }
 
 export const getAppData = async (key) => {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await getSession()
   if (!session) return null
   const { data, error } = await supabase.from('app_data').select('value').eq('id', session.user.id).eq('key', key).maybeSingle()
-  if (error) {
-    console.error('Error fetching app data:', error)
-    return null
-  }
+  if (error) throw error
   return data?.value ?? null
 }
 
 export const saveAppData = async (key, value) => {
-  const { data: { session } } = await supabase.auth.getSession()
-  if (!session) return false
+  const session = await getSession()
+  if (!session) throw new Error('You must be signed in.')
   const { error } = await supabase.from('app_data').upsert({
     id: session.user.id,
     key,
     value: typeof value === 'object' ? value : { value },
     updated_at: new Date().toISOString()
   })
-  if (error) {
-    console.error('Error saving app data:', error)
-    return false
-  }
+  if (error) throw error
   return true
 }
 
+export const signUp = async ({ email, password, fullName }) => {
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: { full_name: fullName } }
+  })
+  if (error) throw error
+  return data
+}
+
+export const signIn = async ({ email, password }) => {
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+  if (error) throw error
+  return data
+}
+
+export const signOut = async () => {
+  const { error } = await supabase.auth.signOut()
+  if (error) throw error
+}
+
+export const resetPassword = async (email) => {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin
+  })
+  if (error) throw error
+}
+
+export const initializeSupabase = async () => {
+  try {
+    await getSession()
+    return true
+  } catch (error) {
+    console.error('Supabase initialization error:', error)
+    return false
+  }
+}
+
 export const subscribeToUserData = async (callback) => {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await getSession()
   if (!session) return null
-
-  const channel = supabase
-    .channel('user-data-' + session.user.id)
+  const channel = supabase.channel('user-data-' + session.user.id)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: 'id=eq.' + session.user.id }, () => getUserProfile().then(callback))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'user_preferences', filter: 'id=eq.' + session.user.id }, () => getUserPreferences().then(callback))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_data', filter: 'id=eq.' + session.user.id }, () => callback({ type: 'app_data_changed' }))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'user_settings', filter: 'user_id=eq.' + session.user.id }, () => getUserPreferences().then(callback))
     .subscribe()
-
   return () => supabase.removeChannel(channel)
 }
 

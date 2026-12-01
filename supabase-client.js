@@ -1,288 +1,149 @@
-/**
- * @file Supabase client configuration for MetaForge AI
- *
- * This replaces localStorage with Supabase for backend persistence,
- * authentication, and database storage.
- *
- * Free tier limits (Supabase):
- * - 500MB database storage
- * - 1GB file storage
- * - 10k rows for some operations
- * - Email auth with confirmations
- */
-
 import { createClient } from '@supabase/supabase-js'
 
-// These should be set as environment variables, NOT committed to git
-// VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY should be set in:
-// - Cloudflare Pages dashboard -> Settings -> Environment Variables
-// - GitHub repo secrets -> Settings -> Secrets and variables -> Actions
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-export const supabase = createClient(
-  // @ts-ignore - injected by Vite env replacement
-  import.meta.env.VITE_SUPABASE_URL,
-  // @ts-ignore - injected by Vite env replacement
-  import.meta.env.VITE_SUPABASE_ANON_KEY
-)
+if (!supabaseUrl || !supabaseAnonKey) {
+  console.error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY. Configure them in Cloudflare Pages.')
+}
 
-/**
- * Initialize Supabase and migrate any existing localStorage data
- * Call this on app startup, once per user
- */
+export const supabase = createClient(supabaseUrl || '', supabaseAnonKey || '')
+
 export const initializeSupabase = async () => {
-  // Get current session
-  const { data: { session }, error: sessionError } = await supabase.auth.getSession()
-
-  if (sessionError) {
-    console.error('Supabase session error:', sessionError)
+  const { data: { session }, error } = await supabase.auth.getSession()
+  if (error) {
+    console.error('Supabase session error:', error)
     return false
   }
+  if (!session) return true
 
-  if (!session) {
-    // No user signed in yet - nothing to migrate
-    return true
-  }
-
-  // Migrate localStorage data to Supabase
-  const migrationPromises = []
-
-  // Migrate user profile if exists in localStorage
-  const localUserProfile = localStorage.getItem('userProfile')
-  if (localUserProfile) {
-    migrationPromises.push(
-      supabase
-        .from('profiles')
-        .upsert({
-          id: session.user.id,
-          ...JSON.parse(localUserProfile),
-          updated_at: new Date().toISOString()
-        })
-        .then(() => {
-          // Optionally remove localStorage after successful migration
-          // localStorage.removeItem('userProfile')
-        })
-        .catch(err => console.error('Profile migration error:', err))
-    )
-  }
-
-  // Migrate app state/preferences if exists
-  const localAppState = localStorage.getItem('appState')
-  if (localAppState) {
-    migrationPromises.push(
-      supabase
-        .from('user_preferences')
-        .upsert({
-          id: session.user.id,
-          ...JSON.parse(localAppState),
-          updated_at: new Date().toISOString()
-        })
-        .then(() => {
-          // localStorage.removeItem('appState')
-        })
-        .catch(err => console.error('App state migration error:', err))
-    )
-  }
-
-  // Migrate any other localStorage data keys
-  const localKeys = Object.keys(localStorage)
-    .filter(key => !['userProfile', 'appState'].includes(key))
-
-  for (const key of localKeys) {
-    const value = localStorage.getItem(key)
-    if (value) {
-      migrationPromises.push(
-        supabase
-          .from('app_data')
-          .upsert({
-            id: session.user.id,
-            key,
-            value: JSON.parse(value),
-            updated_at: new Date().toISOString()
-          })
-          .catch(err => console.error(`Migration error for key ${key}:`, err))
-      )
+  const migrations = []
+  const profile = localStorage.getItem('userProfile')
+  if (profile) {
+    try {
+      migrations.push(supabase.from('profiles').upsert({
+        id: session.user.id,
+        ...JSON.parse(profile),
+        updated_at: new Date().toISOString()
+      }))
+    } catch (e) {
+      console.error('Profile migration error:', e)
     }
   }
 
-  // Wait for all migrations to complete
-  if (migrationPromises.length > 0) {
-    await Promise.all(migrationPromises)
-    console.log('Supabase initialization complete, migrated', migrationPromises.length, 'data sets')
+  const appState = localStorage.getItem('appState')
+  if (appState) {
+    try {
+      migrations.push(supabase.from('user_preferences').upsert({
+        id: session.user.id,
+        ...JSON.parse(appState),
+        updated_at: new Date().toISOString()
+      }))
+    } catch (e) {
+      console.error('App state migration error:', e)
+    }
   }
 
+  if (migrations.length) {
+    const results = await Promise.all(migrations)
+    results.forEach(result => {
+      if (result.error) console.error('Supabase migration error:', result.error)
+    })
+  }
   return true
 }
 
-/**
- * Get user profile from Supabase
- */
 export const getUserProfile = async () => {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) return null
-
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', session.user.id)
-    .single()
-
-  if (error && error.code !== 'PGRST116') { // PGRST116 = no rows returned
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle()
+  if (error) {
     console.error('Error fetching profile:', error)
+    return null
   }
-
-  return data || null
+  return data
 }
 
-/**
- * Save user profile to Supabase
- */
 export const saveUserProfile = async (profileData) => {
-  const { data: { session} } = await supabase.auth.getSession()
+  const { data: { session } } = await supabase.auth.getSession()
   if (!session) return false
-
-  const { error } = await supabase
-    .from('profiles')
-    .upsert({
-      id: session.user.id,
-      ...profileData,
-      updated_at: new Date().toISOString()
-    })
-
+  const { error } = await supabase.from('profiles').upsert({
+    id: session.user.id,
+    ...profileData,
+    updated_at: new Date().toISOString()
+  })
   if (error) {
     console.error('Error saving profile:', error)
     return false
   }
-
   return true
 }
 
-/**
- * Get user preferences from Supabase
- */
 export const getUserPreferences = async () => {
-  const { data: { session} } = await supabase.auth.getSession()
+  const { data: { session } } = await supabase.auth.getSession()
   if (!session) return null
-
-  const { data, error } = await supabase
-    .from('user_preferences')
-    .select('*')
-    .eq('id', session.user.id)
-    .single()
-
-  if (error && error.code !== 'PGRST116') {
+  const { data, error } = await supabase.from('user_preferences').select('*').eq('id', session.user.id).maybeSingle()
+  if (error) {
     console.error('Error fetching preferences:', error)
+    return null
   }
-
-  return data || null
+  return data
 }
 
-/**
- * Save user preferences to Supabase
- */
 export const saveUserPreferences = async (preferences) => {
-  const { data: { session} } = await supabase.auth.getSession()
+  const { data: { session } } = await supabase.auth.getSession()
   if (!session) return false
-
-  const { error } = await supabase
-    .from('user_preferences')
-    .upsert({
-      id: session.user.id,
-      ...preferences,
-      updated_at: new Date().toISOString()
-    })
-
+  const { error } = await supabase.from('user_preferences').upsert({
+    id: session.user.id,
+    ...preferences,
+    updated_at: new Date().toISOString()
+  })
   if (error) {
     console.error('Error saving preferences:', error)
     return false
   }
-
   return true
 }
 
-/**
- * Get app data by key for a specific user
- */
 export const getAppData = async (key) => {
-  const { data: { session} } = await supabase.auth.getSession()
+  const { data: { session } } = await supabase.auth.getSession()
   if (!session) return null
-
-  const { data, error } = await supabase
-    .from('app_data')
-    .select('value')
-    .eq('id', session.user.id)
-    .eq('key', key)
-    .single()
-
-  if (error && error.code !== 'PGRST116') {
-    console.error(`Error fetching app data key ${key}:`, error)
+  const { data, error } = await supabase.from('app_data').select('value').eq('id', session.user.id).eq('key', key).maybeSingle()
+  if (error) {
+    console.error('Error fetching app data:', error)
+    return null
   }
-
-  return data?.value || null
+  return data?.value ?? null
 }
 
-/**
- * Save app data for a specific user
- */
 export const saveAppData = async (key, value) => {
-  const { data: { session} } = await supabase.auth.getSession()
+  const { data: { session } } = await supabase.auth.getSession()
   if (!session) return false
-
-  const { error } = await supabase
-    .from('app_data')
-    .upsert({
-      id: session.user.id,
-      key,
-      value: typeof value === 'object' ? value : { value },
-      updated_at: new Date().toISOString()
-    })
-
+  const { error } = await supabase.from('app_data').upsert({
+    id: session.user.id,
+    key,
+    value: typeof value === 'object' ? value : { value },
+    updated_at: new Date().toISOString()
+  })
   if (error) {
-    console.error(`Error saving app data key ${key}:`, error)
+    console.error('Error saving app data:', error)
     return false
   }
-
   return true
 }
 
-/**
- * Subscribe to realtime changes for user data
- * Call this to get live updates without polling
- */
-export const subscribeToUserData = (callback) => {
-  const { data: { session} } = await supabase.auth.getSession()
+export const subscribeToUserData = async (callback) => {
+  const { data: { session } } = await supabase.auth.getSession()
   if (!session) return null
 
-  // Subscribe to profiles changes
-  const profileSubscription = supabase
-    .from('profiles')
-    .on('*', { schema: 'public' }, () => {
-      // Re-fetch profile data
-      getUserProfile().then(callback)
-    })
+  const channel = supabase
+    .channel('user-data-' + session.user.id)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: 'id=eq.' + session.user.id }, () => getUserProfile().then(callback))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'user_preferences', filter: 'id=eq.' + session.user.id }, () => getUserPreferences().then(callback))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_data', filter: 'id=eq.' + session.user.id }, () => callback({ type: 'app_data_changed' }))
     .subscribe()
 
-  // Subscribe to preferences changes
-  const prefsSubscription = supabase
-    .from('user_preferences')
-    .on('*', { schema: 'public' }, () => {
-      getUserPreferences().then(callback)
-    })
-    .subscribe()
-
-  // Subscribe to app_data changes
-  const appDataSubscription = supabase
-    .from('app_data')
-    .on('*', { schema: 'public' }, () => {
-      // Could fetch specific keys or do a general refresh
-      callback({ type: 'app_data_changed' })
-    })
-    .subscribe()
-
-  return () => {
-    profileSubscription.unsubscribe()
-    prefsSubscription.unsubscribe()
-    appDataSubscription.unsubscribe()
-  }
+  return () => supabase.removeChannel(channel)
 }
 
 export default supabase

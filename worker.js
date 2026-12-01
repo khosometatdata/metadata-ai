@@ -10,6 +10,10 @@ export default {
 
     const auth=request.headers.get('authorization') || ''
     if (!auth.toLowerCase().startsWith('bearer ')) return json({error:'Authentication required'},401)
+    if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return json({error:'Supabase service is not configured'},503)
+    const userResponse=await fetch(env.SUPABASE_URL+'/auth/v1/user',{headers:{authorization:auth,apikey:env.SUPABASE_ANON_KEY}})
+    if (!userResponse.ok) return json({error:'Invalid or expired session'},401)
+    const user=await userResponse.json()
 
     const body=await request.json().catch(()=>null)
     if (!body || !body.imageBase64 || !body.mimeType) return json({error:'imageBase64 and mimeType are required'},400)

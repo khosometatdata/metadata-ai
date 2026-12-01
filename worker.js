@@ -9,6 +9,14 @@ export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return json({},204)
     const url=new URL(request.url)
+    if (url.pathname === '/api/health') {
+      return json({
+        ok: true,
+        geminiConfigured: Boolean(env.GEMINI_API_KEY),
+        supabaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY)
+      })
+    }
+
     if (url.pathname !== '/api/generate') return json({error:'Not found'},404)
     if (request.method !== 'POST') return json({error:'Method not allowed'},405)
     if (!env.GEMINI_API_KEY) return json({error:'Gemini service is not configured'},503)

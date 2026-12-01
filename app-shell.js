@@ -1,5 +1,5 @@
 import { supabase, getUserProfile, getUserPreferences, saveUserProfile, saveUserPreferences, signOut } from './supabase-client.js'
-import { getCurrentSubscription, getCurrentUsage, getGenerationHistory, deleteGenerationHistory, getPlans, getPaymentHistory } from './app-data.js'
+import { getCurrentSubscription, getCurrentUsage, getGenerationHistory, deleteGenerationHistory, getPlans, getPaymentHistory, saveGeneration } from './app-data.js'
 
 const esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
 
@@ -59,7 +59,20 @@ function dashboard(el){
  el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>page(b.dataset.go))
 }
 
-function generator(el){el.innerHTML=`<h1 class="title">Generate Metadata</h1><p class="muted">Single image workflow is ready for the secure Gemini integration.</p><div class="card panel"><div class="field"><label>Image</label><input id="single-image" type="file" accept="image/*"></div><div class="field"><label>Keyword count</label><select><option>25</option><option>40</option><option>50</option></select></div><button class="btn primary" id="gen">Generate Metadata</button><p id="genmsg" class="muted"></p></div>`;document.getElementById('gen').onclick=()=>document.getElementById('genmsg').textContent=document.getElementById('single-image').files[0]?'Image selected. Secure Gemini endpoint is the next implementation step.':'Select an image first.'}
+function generator(el){el.innerHTML=`<h1 class="title">Generate Metadata</h1><p class="muted">Upload one image and generate stock-ready metadata with Gemini.</p><div class="card panel"><div class="field"><label>Image</label><input id="single-image" type="file" accept="image/*"></div><div class="field"><label>Keyword count</label><select id="keyword-count"><option>25</option><option>40</option><option>50</option><option>75</option><option>100</option></select></div><button class="btn primary" id="gen">Generate Metadata</button><p id="genmsg" class="muted"></p><div id="result" class="panel"></div></div>`;
+const fileInput=document.getElementById('single-image'),button=document.getElementById('gen'),msg=document.getElementById('genmsg'),result=document.getElementById('result');
+button.onclick=async()=>{const file=fileInput.files[0];if(!file){msg.textContent='Select an image first.';return}if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)){msg.textContent='Please select a JPG, PNG, WEBP, or GIF image.';return}
+button.disabled=true;msg.textContent='Generating metadata…';result.innerHTML='';
+try{const {data:{session}}=await supabase.auth.getSession();if(!session)throw new Error('Your session has expired. Please log in again.');
+const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Could not read the image.'));reader.readAsDataURL(file)});
+const imageBase64=String(dataUrl).split(',')[1];const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${session.access_token}`},body:JSON.stringify({imageBase64,mimeType:file.type,keywordCount:Number(document.getElementById('keyword-count').value)})});
+const payload=await response.json().catch(()=>({}));
+if(!response.ok)throw new Error(payload.error||`Generation failed (HTTP ${response.status}).`);
+await saveGeneration({filename:file.name,title:payload.title||'',keywords:Array.isArray(payload.keywords)?payload.keywords:[]});
+state.usage=await getCurrentUsage();
+msg.textContent=`Generated successfully. ${payload.remaining??'—'} generations remaining today.`;
+result.innerHTML=`<div class="card"><h2>Title</h2><p>${esc(payload.title||'—')}</p><h2>Keywords</h2><p>${esc((payload.keywords||[]).join(', '))}</p></div>`;
+}catch(error){console.error(error);msg.textContent=error.message||'Generation failed.'}finally{button.disabled=false}}}
 
 function batch(el){el.innerHTML=`<h1 class="title">Batch Upload</h1><p class="muted">Process multiple stock images in one workflow.</p><div class="card panel"><div class="field"><label>Images</label><input id="batch" type="file" accept="image/*" multiple></div><p id="count" class="muted">No files selected.</p><button class="btn primary">Start Batch</button></div>`;document.getElementById('batch').onchange=e=>document.getElementById('count').textContent=e.target.files.length+' file(s) selected.'}
 

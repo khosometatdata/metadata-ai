@@ -1,203 +1,122 @@
-/**
- * @file Main entry point for MetaForge AI
- *
- * Initializes the application, sets up Supabase authentication,
- * and starts the app after data synchronization.
- */
+import { supabase, signUp, signIn, signOut, resetPassword, getUserProfile, getUserPreferences } from './supabase-client.js'
 
-import { supabase } from './supabase-client.js'
-import { initializeSupabase } from './supabase-client.js'
-import { getUserProfile, getUserPreferences } from './supabase-client.js'
+const root = document.getElementById('root')
 
-// Global app state
-let appState = {
-  user: null,
-  profile: null,
-  preferences: null,
-  initialized: false
+const esc = (value = '') => String(value)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+const message = (text, type = 'info') => {
+  const el = document.getElementById('auth-message')
+  if (!el) return
+  el.textContent = text
+  el.className = `auth-message ${type}`
 }
 
-/**
- * Check if user is authenticated and set up the app
- */
-const bootstrap = async () => {
+const styles = `
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f6f8f7;color:#17211b}
+.auth-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+.auth-card{width:100%;max-width:440px;background:#fff;border:1px solid #e2e8e4;border-radius:12px;padding:32px;box-shadow:0 8px 30px rgba(20,40,28,.08)}
+.brand{text-align:center;margin-bottom:28px}.brand h1{margin:0;font-size:28px}.brand p{margin:8px 0 0;color:#68756d;font-size:14px}
+.form-group{margin:16px 0}.form-group label{display:block;font-size:14px;font-weight:600;margin-bottom:7px}.form-group input{width:100%;padding:12px;border:1px solid #ccd6cf;border-radius:8px;font-size:15px;outline:none}.form-group input:focus{border-color:#25834b;box-shadow:0 0 0 3px rgba(37,131,75,.1)}
+.btn{width:100%;border:0;border-radius:8px;padding:12px 16px;font-size:15px;font-weight:600;cursor:pointer}.btn-primary{background:#25834b;color:#fff}.btn-primary:hover{background:#1d6d3e}.btn-secondary{background:#eef3ef;color:#245b39;margin-top:10px}
+.auth-links{display:flex;justify-content:space-between;margin-top:18px;font-size:14px}.auth-links a{color:#25834b;text-decoration:none}
+.auth-message{display:none;padding:10px 12px;border-radius:8px;margin-bottom:16px;font-size:14px}.auth-message.info,.auth-message.success{display:block;background:#edf8f0;color:#23633a}.auth-message.error{display:block;background:#fff0f0;color:#a12b2b}
+.dashboard{min-height:100vh;background:#f6f8f7}.topbar{background:#fff;border-bottom:1px solid #e2e8e4;padding:16px 24px;display:flex;justify-content:space-between;align-items:center}.topbar strong{font-size:20px}.dashboard-main{max-width:1100px;margin:0 auto;padding:32px 24px}.welcome{background:#fff;border:1px solid #e2e8e4;border-radius:12px;padding:28px}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px}.card{background:#fff;border:1px solid #e2e8e4;border-radius:12px;padding:20px}.card small{color:#68756d}.logout{width:auto;padding:9px 14px}
+@media(max-width:700px){.cards{grid-template-columns:1fr}.auth-card{padding:24px}}
+</style>`
+
+const authScreen = (mode = 'login') => {
+  const login = mode === 'login'
+  const register = mode === 'register'
+  const forgot = mode === 'forgot'
+  root.innerHTML = styles + `
+  <div class="auth-wrap"><div class="auth-card">
+    <div class="brand"><h1>MetaForge AI</h1><p>AI-powered metadata for your stock images</p></div>
+    <div id="auth-message" class="auth-message"></div>
+    ${forgot ? `
+      <form id="forgot-form">
+        <div class="form-group"><label>Email address</label><input id="email" type="email" required placeholder="you@example.com"></div>
+        <button class="btn btn-primary" type="submit">Send Reset Email</button>
+      </form>
+      <div class="auth-links"><a href="#" id="back-login">Back to login</a></div>
+    ` : `
+      <form id="auth-form">
+        ${register ? '<div class="form-group"><label>Full name</label><input id="name" required minlength="2" placeholder="Your name"></div>' : ''}
+        <div class="form-group"><label>Email address</label><input id="email" type="email" required placeholder="you@example.com"></div>
+        <div class="form-group"><label>Password</label><input id="password" type="password" required minlength="8" placeholder="At least 8 characters"></div>
+        <button class="btn btn-primary" type="submit">${login ? 'Log In' : 'Create Account'}</button>
+      </form>
+      <div class="auth-links">
+        <a href="#" id="forgot-link">Forgot password?</a>
+        <a href="#" id="mode-link">${login ? 'Create account' : 'Already have an account?'}</a>
+      </div>
+    `}
+  </div></div>`
+
+  if (forgot) {
+    document.getElementById('forgot-form').addEventListener('submit', async e => {
+      e.preventDefault()
+      try { await resetPassword(document.getElementById('email').value); message('Password reset email sent. Check your inbox.', 'success') }
+      catch (err) { message(err.message || 'Unable to send reset email.', 'error') }
+    })
+    document.getElementById('back-login').onclick = e => { e.preventDefault(); authScreen('login') }
+    return
+  }
+
+  document.getElementById('forgot-link').onclick = e => { e.preventDefault(); authScreen('forgot') }
+  document.getElementById('mode-link').onclick = e => { e.preventDefault(); authScreen(login ? 'register' : 'login') }
+
+  document.getElementById('auth-form').addEventListener('submit', async e => {
+    e.preventDefault()
+    const email = document.getElementById('email').value.trim().toLowerCase()
+    const password = document.getElementById('password').value
+    try {
+      if (register) {
+        const name = document.getElementById('name').value.trim()
+        if (name.length < 2) throw new Error('Please enter your full name.')
+        const result = await signUp({ email, password, fullName: name })
+        if (result.session) {
+          window.location.reload()
+        } else {
+          message('Account created. Please check your email to verify your account, then log in.', 'success')
+        }
+      } else {
+        await signIn({ email, password })
+        window.location.reload()
+      }
+    } catch (err) {
+      message(err.message || 'Authentication failed.', 'error')
+    }
+  })
+}
+
+const dashboard = async session => {
+  const [profile, preferences] = await Promise.all([getUserProfile(), getUserPreferences()])
+  root.innerHTML = styles + `
+  <div class="dashboard">
+    <header class="topbar"><strong>MetaForge AI</strong><button id="logout" class="btn btn-secondary logout">Log out</button></header>
+    <main class="dashboard-main">
+      <section class="welcome"><h1>Welcome, ${esc(profile?.full_name || session.user.email)}</h1><p>Your Supabase account is connected successfully.</p></section>
+      <div class="cards">
+        <div class="card"><strong>Account</strong><p><small>${esc(session.user.email)}</small></p></div>
+        <div class="card"><strong>Plan</strong><p><small>Free</small></p></div>
+        <div class="card"><strong>Theme</strong><p><small>${esc(preferences?.theme || 'light')}</small></p></div>
+      </div>
+    </main>
+  </div>`
+  document.getElementById('logout').onclick = async () => { await signOut(); window.location.reload() }
+}
+
+async function bootstrap() {
   try {
-    // Initialize Supabase and migrate any localStorage data
-    const migrated = await initializeSupabase()
-    if (!migrated) {
-      console.error('Failed to initialize Supabase')
-      showAuthScreen()
-      return
-    }
-
-    // Get current session
-    const { data: { session} } = await supabase.auth.getSession()
-
-    if (session) {
-      // User is already signed in - fetch their data
-      appState.user = session.user
-
-      // Fetch profile and preferences in parallel
-      const [profile, preferences] = await Promise.all([
-        getUserProfile(),
-        getUserPreferences()
-      ])
-
-      appState.profile = profile
-      appState.preferences = preferences
-
-      // Set up realtime subscriptions for live updates
-      setupRealtimeSubscriptions()
-
-      // Start the main application
-      startApp()
-    } else {
-      // No signed-in user - show authentication screen
-      showAuthScreen()
-    }
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session) await dashboard(session)
+    else authScreen('login')
   } catch (error) {
-    console.error('Error during bootstrap:', error)
-    showErrorScreen(error)
+    root.innerHTML = styles + `<div class="auth-wrap"><div class="auth-card"><h2>Configuration error</h2><p>${esc(error.message)}</p></div></div>`
   }
 }
 
-/**
- * Set up Supabase Realtime subscriptions
- */
-const setupRealtimeSubscriptions = () => {
-  // Listen for auth state changes
-  supabase.auth.onAuthStateChange((event, session) => {
-    console.log('Auth state changed:', event, session?.user?.id || null)
-
-    if (event === 'SIGNED_OUT') {
-      appState.user = null
-      appState.profile = null
-      appState.preferences = null
-      // Could redirect to login page
-    } else if (event === 'SIGNED_IN') {
-      // Re-bootstrap after re-auth
-      bootstrap()
-    }
-  })
-
-  // Subscribe to data changes (optional - for collaborative features)
-  const unsubscribe = supabase
-    .from('profiles')
-    .on('*', { schema: 'public' }, (payload) => {
-      console.log('Profile changed:', payload)
-      // Re-fetch and update UI
-      getUserProfile().then(profile => {
-        appState.profile = profile
-        // Update UI here
-      })
-    })
-    .subscribe()
-
-  // Return unsubscribe function for cleanup
-  return unsubscribe
-}
-
-/**
- * Show authentication screen (sign up / sign in)
- */
-const showAuthScreen = () => {
-  const root = document.getElementById('root')
-  if (!root) return
-
-  root.innerHTML = `
-    <div class="auth-screen min-vh-100 bg-gradient-to-b from-blue-50 via-indigo-100 to-purple-50 flex items-center justify-center p-4">
-      <div class="bg-white rounded-xl shadow-lg p-8 max-w-md w-full box-border">
-        <h1 class="text-2xl font-bold text-gray-900 mb-6 text-center">MetaForge AI</h1>
-
-        <p class="text-gray-600 text-sm mb-8 text-center">A smart metadata management platform</p>
-
-        <div class="space-y-4">
-          <button
-            id="signInBtn"
-            class="w-full bg-indigo-600 text-white py-3 rounded-xl font-medium hover:bg-indigo-700 transition-colors">
-            Sign In with Email
-          </button>
-          <button
-            id="signUpBtn"
-            class="w-full bg-gray-200 text-gray-700 py-3 rounded-xl font-medium hover:bg-gray-300 transition-colors">
-            Sign Up with Email
-          </button>
-        </div>
-
-        <p class="text-center text-sm text-gray-500 mt-6">
-          By continuing, you agree to our <a href="#" class="underline text-indigo-600">Terms of Service</a> and <a href="#" class="underline text-indigo-600">Privacy Policy</a>
-        </p>
-      </div>
-    </div>
-  `
-
-  // Set up event listeners
-  document.getElementById('signInBtn').addEventListener('click', async () => {
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: 'email',
-      options: {
-        email: { domain: 'example.com' }  // Configure as needed
-      }
-    })
-    if (error) console.error('Sign in error:', error)
-  })
-
-  document.getElementById('signUpBtn').addEventListener('click', async () => {
-    const { data, error } = await supabase.auth.signUp({
-      email: 'user@example.com',  // Should come from form input
-      password: 'password123',      // Should come from form input
-      email: 'true'                 // Send email confirmation
-    })
-    if (error) console.error('Sign up error:', error)
-  })
-}
-
-/**
- * Show error screen
- */
-const showErrorScreen = (error) => {
-  const root = document.getElementById('root')
-  if (!root) return
-
-  root.innerHTML = `
-    <div class="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 m-4 rounded">
-      <p>Error: ${error.message || 'Unknown error'}</p>
-      <p class="small">Please refresh the page and try again.</p>
-    </div>
-  `
-}
-
-/**
- * Start the main application after authentication
- */
-const startApp = () => {
-  console.log('Starting MetaForge AI app...')
-  console.log('User:', appState.user?.email)
-  console.log('Profile:', appState.profile)
-  console.log('Preferences:', appState.preferences)
-
-  // Here you would render the main app UI
-  // For now, just show a basic dashboard
-  const root = document.getElementById('root')
-  if (!root) return
-
-  root.innerHTML = `
-    <div class="app-container">
-      <header class="app-header">
-        <h2 class="text-xl font-medium">Welcome, ${appState.profile?.full_name || appState.user?.email?.split('@')[0] || 'User'}</h2>
-      </header>
-      <main class="app-main p-6">
-        <p class="text-gray-700">MetaForge AI is running with Supabase persistence.</p>
-        <p>Theme: ${appState.preferences?.theme || 'light'}</p>
-        <p>Data is now persisted in the cloud ✓</p>
-      </main>
-    </div>
-  `
-}
-
-// Wait for DOMContentLoaded before bootstrapping
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', bootstrap)
-} else {
-  bootstrap()
-}
+bootstrap()

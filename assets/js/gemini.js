@@ -39,10 +39,10 @@ export async function getUserGeminiConfig(){
 
 export async function saveUserKeySlot(_slot,key){
   const value=String(key||"").trim();
-  if(!value) throw new Error("Gemini API key is required.");
+  if(!value) throw new Error("API key is required.");
   const response=await apiRequest("/save-key",{method:"POST",body:JSON.stringify({apiKey:value})});
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.ok) throw new Error(payload.error||"Gemini API key validation failed.");
+  if(!response.ok||!payload.ok) throw new Error(payload.error||"API key validation failed.");
   localStorage.removeItem(LEGACY_KEY_STORAGE);
   return {ok:true,model:FIXED_MODEL};
 }
@@ -50,7 +50,7 @@ export async function saveUserKeySlot(_slot,key){
 export async function clearUserKeySlot(){
   const response=await apiRequest("/clear-key",{method:"POST",body:"{}"});
   const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.ok) throw new Error(payload.error||"Could not remove Gemini API key.");
+  if(!response.ok||!payload.ok) throw new Error(payload.error||"Could not remove API key.");
   localStorage.removeItem(LEGACY_KEY_STORAGE);
   return {ok:true};
 }
@@ -64,10 +64,10 @@ export async function setUserModelSelection(){
 
 export async function validateAndDiscoverForKey(key){
   const value=String(key||"").trim();
-  if(!value) return {ok:false,error:"Gemini API key is required."};
+  if(!value) return {ok:false,error:"API key is required."};
   const response=await apiRequest("/validate-key",{method:"POST",body:JSON.stringify({apiKey:value})});
   const payload=await response.json().catch(()=>({}));
-  return response.ok?{ok:true,model:FIXED_MODEL}:{ok:false,error:payload.error||"Invalid Gemini API key."};
+  return response.ok?{ok:true,model:FIXED_MODEL}:{ok:false,error:payload.error||"Invalid API key."};
 }
 
 async function toBase64(file){
@@ -86,7 +86,7 @@ export async function generateImageMetadata({file,keywordTarget=APP_CONFIG.defau
   });
   const payload=await response.json().catch(()=>({}));
   if(!response.ok) throw new Error(payload.error||"Generation failed.");
-  return {title:String(payload.title||""),keywords:Array.isArray(payload.keywords)?payload.keywords.map(String):[],remaining:payload.remaining,usedKey:"Your saved Gemini API key",model:FIXED_MODEL};
+  return {title:String(payload.title||""),keywords:Array.isArray(payload.keywords)?payload.keywords.map(String):[],remaining:payload.remaining,usedKey:"Your saved API key",model:FIXED_MODEL};
 }
 
 export async function getAdminGeminiPolicy(){

@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Log In — MetaForge AI</title><link rel="stylesheet" href="assets/css/style.css" /><link rel="stylesheet" href="assets/css/dashboard.css" /><link rel="stylesheet" href="assets/css/admin.css" /><link rel="stylesheet" href="assets/css/responsive.css" /></head><body><div id="app"></div><script type="module">
+  import { loginUser } from "./assets/js/auth.js";
+  import { applyTheme, renderSecurityBanner, renderPublicNavbar, bindShellEvents } from "./assets/js/dashboard.js";
+  import { showToast } from "./assets/js/utils.js";
+  applyTheme(null);
+  document.getElementById("app").innerHTML = `
+    ${renderSecurityBanner()}${renderPublicNavbar("login")}
+    <main class="container" style="max-width:440px;padding:48px 16px;"><div class="card"><h1 style="margin:0 0 6px;font-size:1.45rem;">Welcome Back</h1><p style="margin:0 0 18px;color:var(--text-secondary);font-size:.88rem;">Sign in to your account.</p>
+    <form id="login-form" novalidate><div class="form-group"><label class="form-label" for="email">Email Address</label><input id="email" type="email" class="form-control" placeholder="you@example.com" required /><div id="err-email" class="form-error"></div></div>
+    <div class="form-group"><label class="form-label" for="password">Password</label><div class="input-group"><input id="password" type="password" class="form-control" placeholder="Enter your password" required /><button type="button" id="toggle-pw" class="input-icon-btn">Show</button></div><div id="err-pw" class="form-error"></div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;font-size:.85rem;"><a href="forgot-password.html">Forgot password?</a><a href="register.html">Create account</a></div><button type="submit" class="btn btn-primary" style="width:100%;">Log In</button></form></div></main>`;
+  bindShellEvents(null,false);
+  const pwInput=document.getElementById("password"),toggleBtn=document.getElementById("toggle-pw");
+  toggleBtn.addEventListener("click",()=>{const isPw=pwInput.type==="password";pwInput.type=isPw?"text":"password";toggleBtn.textContent=isPw?"Hide":"Show";});
+  document.getElementById("login-form").addEventListener("submit",(e)=>{e.preventDefault();const res=loginUser({email:document.getElementById("email").value,password:pwInput.value});if(!res.ok){showToast(res.error,"error");return;}showToast("Signed in to demo workspace.","success");window.location.href="dashboard.html";});
+</script></body></html>

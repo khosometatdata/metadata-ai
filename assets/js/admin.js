@@ -1,6 +1,13 @@
 import { supabase, getSession } from "../../supabase-client.js";
 
-async function requireAdmin(){const s=await getSession();if(!s) throw new Error("Authentication required.");const p=await supabase.from("profiles").select("role").eq("id",s.user.id).single();if(p.error) throw p.error;if(p.data?.role!=="admin") throw new Error("Administrator access required.");return s;}
+async function requireAdmin(){
+  const s=await getSession();
+  if(!s) throw new Error("Authentication required.");
+  const p=await supabase.from("profiles").select("role").eq("id",s.user.id).single();
+  if(p.error) throw p.error;
+  if(p.data?.role!=="admin") throw new Error("Administrator access required.");
+  return s;
+}
 
 export async function getAdminDashboardStats(){
   await requireAdmin();
@@ -34,20 +41,30 @@ export async function setUserAccountStatus(userId,status){
 
 export async function assignManualSubscription(userId,planId,extra={}){
   await requireAdmin();
-  const {data,error}=await supabase.from("subscriptions").insert({user_id:userId,plan_id:planId,status:"active",start_date:new Date().toISOString(),assigned_by:(await getSession()).user.id,...extra}).select("*, plans(*)").single();
+  const {data,error}=await supabase.from("subscriptions").insert({
+    user_id:userId,plan_id:planId,status:"active",start_date:new Date().toISOString(),
+    assigned_by:(await getSession()).user.id,...extra
+  }).select("*, plans(*)").single();
   if(error) throw error; return data;
 }
 
 export async function revokeUserSubscription(userId){
   await requireAdmin();
-  const {data,error}=await supabase.from("subscriptions").update({status:"cancelled",updated_at:new Date().toISOString()}).eq("user_id",userId).eq("status","active").select().single();
+  const {data,error}=await supabase.from("subscriptions").update({
+    status:"cancelled",updated_at:new Date().toISOString()
+  }).eq("user_id",userId).eq("status","active").select().single();
   if(error) throw error; return data;
 }
 
 export async function reviewPaymentRecord(id,status,adminNote=""){
   await requireAdmin();
-  const {data,error}=await supabase.from("payments").update({status,admin_note:adminNote,reviewed_by:(await getSession()).user.id,reviewed_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",id).select().single();
-  if(error) throw error; return data;
+  const {data,error}=await supabase.rpc("review_payment_and_apply_subscription",{
+    p_payment_id:id,
+    p_status:status,
+    p_admin_note:adminNote
+  });
+  if(error) throw error;
+  return data;
 }
 
 export async function updatePlanDefinition(planId,patch){

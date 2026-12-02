@@ -18,24 +18,22 @@
   import { BatchController } from "./assets/js/batch.js";
   import { getUserSubscription, recordGenerationUsage } from "./assets/js/subscriptions.js";
   import { addHistoryRecord } from "./assets/js/history.js";
-  import { storage, STORAGE_KEYS } from "./assets/js/storage.js";
+  import { getUserPreferences } from "./supabase-client.js";
   import { APP_CONFIG } from "./assets/js/config.js";
   import { csvEscape, downloadFile, formatBytes, generateId, sanitizeTitle, showToast, escapeHtml } from "./assets/js/utils.js";
 
   const session = requireAuth();
   if (session) {
     applyTheme(session.userId);
-    const sub = getUserSubscription(session.userId);
-    const userSettings = storage.read(STORAGE_KEYS.SETTINGS, { users: {} }).users?.[session.userId] || {};
+    const [sub, userSettings] = await Promise.all([getUserSubscription(), getUserPreferences()]);
     let batchItems = [];
 
     const controller = new BatchController({
-      userId: session.userId,
-      language: userSettings.language || APP_CONFIG.defaultLanguage,
-      keywordTarget: userSettings.defaultKeywordCount || APP_CONFIG.defaultKeywordTarget,
+      language: userSettings?.language || APP_CONFIG.defaultLanguage,
+      keywordTarget: userSettings?.default_keyword_count || APP_CONFIG.defaultKeywordTarget,
       onItemUpdate: async (item, meta = {}) => {
         if (meta.newlyCompleted && item.status === "Completed") {
-          recordGenerationUsage(session.userId, 1, false);
+          recordGenerationUsage(1);
           await addHistoryRecord({
             userId: session.userId,
             filename: item.file.name,
@@ -51,7 +49,7 @@
         document.getElementById("prog-text").textContent = `${pct}% (${completed} completed, ${failed} failed, ${remaining} remaining of ${total})`;
       },
       onComplete: () => {
-        recordGenerationUsage(session.userId, 0, true);
+        recordGenerationUsage(0, true);
         showToast("Batch run finished.", "info");
       },
       onQuotaExceeded: (reason) => {

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Usage Statistics — MetaForge AI</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/dashboard.css" />
+  <link rel="stylesheet" href="assets/css/admin.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css" />
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+  import { requireAuth } from "./assets/js/auth.js";
+  import { applyTheme, renderSecurityBanner, renderCustomerSidebar, bindShellEvents } from "./assets/js/dashboard.js";
+  import { getUsageSummary } from "./assets/js/usage.js";
+  import { escapeHtml } from "./assets/js/utils.js";
+
+  const session=requireAuth();
+  if(session){
+    applyTheme(session.userId);
+    const {sub,usage,remainingToday,last7Days}=await getUsageSummary();
+    const maxBar=Math.max(1,...last7Days.map(d=>d.count));
+    document.getElementById("app").innerHTML=`
+      ${renderSecurityBanner()}
+      <div class="app-shell">
+        ${renderCustomerSidebar("usage",session)}
+        <main class="main-content">
+          <div class="topbar"><div><button id="mf-mobile-menu" class="btn btn-secondary btn-sm mobile-menu-btn" type="button">Menu</button><h1>Usage Statistics</h1><div style="font-size:0.86rem;color:var(--text-muted);">Server-side generation metrics for ${escapeHtml(session.email)}</div></div></div>
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-label">Total Images Processed</div><div class="kpi-value">${usage.totalImagesProcessed}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Daily Usage Today</div><div class="kpi-value">${usage.todayCount} / ${sub.dailyLimit}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Remaining Credits Today</div><div class="kpi-value">${remainingToday}</div></div>
+            <div class="kpi-card"><div class="kpi-label">Batches Completed</div><div class="kpi-value">${usage.batchesCompleted}</div></div>
+          </div>
+          <div class="card"><h2 class="card-title" style="margin-bottom:14px;">Last 7 Days Generations</h2>
+            <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px;align-items:end;height:180px;padding-top:16px;">
+              ${last7Days.map(d=>{const hPct=Math.round((d.count/maxBar)*100);return `<div style="display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;"><span style="font-size:0.78rem;font-weight:700;margin-bottom:4px;">${d.count}</span><div style="width:100%;max-width:44px;height:${Math.max(6,hPct)}%;background:linear-gradient(180deg,var(--accent),var(--secondary-accent));border-radius:6px 6px 0 0;"></div><span style="font-size:0.74rem;color:var(--text-muted);margin-top:6px;">${escapeHtml(d.label)}</span></div>`}).join("")}
+            </div>
+          </div>
+        </main>
+      </div>`;
+    bindShellEvents(session.userId,false);
+  }
+</script>
+</body>
+</html>

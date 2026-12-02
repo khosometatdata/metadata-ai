@@ -1,17 +1,23 @@
-/**
- * @type {import('vite').UserConfig}
- * Vite configuration for MetaForge AI
- */
+import { defineConfig } from "vite";
+import { resolve } from "node:path";
+import { readdirSync } from "node:fs";
 
-import { defineConfig } from 'vite'
+const htmlInputs = Object.fromEntries(
+  readdirSync(resolve(__dirname, "."))
+    .filter((file) => file.endsWith(".html"))
+    .map((file) => [file.replace(/\.html$/, ""), resolve(__dirname, file)])
+);
 
 export default defineConfig({
-  base: './',
+  base: "./",
   build: {
-    outDir: 'dist',
+    outDir: "dist",
     sourcemap: true,
+    rollupOptions: {
+      input: htmlInputs
+    }
   },
   server: {
-    port: 3000,
-  },
-})
+    port: 3000
+  }
+});

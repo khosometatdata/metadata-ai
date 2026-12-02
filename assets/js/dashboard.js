@@ -40,7 +40,7 @@ export function renderCustomerSidebar(activeKey="overview",session=null){
 }
 
 export function renderAdminSidebar(activeKey="admin"){
-  const items=[["admin","Admin Overview","admin-dashboard.html"],["users","Customers","admin-users.html"],["models","Gemini Models","admin-models.html"],["subscriptions","Subscriptions","admin-subscriptions.html"],["plans","Plans & Limits","admin-plans.html"],["payments","Payments","admin-payments.html"],["settings","Admin Settings","admin-settings.html"]];
+  const items=[["admin","Admin Overview","admin-dashboard.html"],["users","Customers","admin-users.html"],["models","AI Models","admin-models.html"],["subscriptions","Subscriptions","admin-subscriptions.html"],["plans","Plans & Limits","admin-plans.html"],["payments","Payments","admin-payments.html"],["settings","Admin Settings","admin-settings.html"]];
   return `<aside class="sidebar admin-sidebar-accent" id="mf-sidebar"><div><a href="admin-dashboard.html" class="brand-mark" style="padding:4px 8px;"><span class="brand-logo">A</span><span>MetaForge AI Admin</span></a><nav class="sidebar-nav">${items.map(([key,label,href])=>`<a href="${href}" class="sidebar-link ${activeKey===key?"active":""}">${label}</a>`).join("")}</nav></div><div><button id="mf-admin-logout" class="btn btn-ghost btn-sm" style="color:var(--danger);">Admin Logout</button></div></aside>`;
 }
 

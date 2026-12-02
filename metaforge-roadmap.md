@@ -1,6 +1,6 @@
 # MetaForge AI: Production SaaS Roadmap
 
-**Goal**: Convert the localStorage-based MVP into a fully working, production-ready SaaS deployed on Cloudflare Pages, GitHub, and Supabase (free tier).
+**Goal**: Convert the localStorage-based MVP into a fully working, production-ready SaaS deployed on Cloudflare Pages, GitHub, and Supabase (free tier). 
 
 **Current State**: 
 - Plain JavaScript frontend (no framework)

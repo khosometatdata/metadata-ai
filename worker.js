@@ -138,16 +138,26 @@ export default {
       headers:{'content-type':'application/json'},
       body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:body.mimeType,data:body.imageBase64}}]}],generationConfig:{responseMimeType:'application/json',temperature:0.4}})
     })
-    if(!response.ok){const detail=await response.text();return json({error:'Gemini request failed',detail:detail.slice(0,500)},502)}
+    if(!response.ok){
+      const detail=await response.text();
+      await supabaseFetch(env,'/rest/v1/rpc/refund_generation_quota',auth,{method:'POST',body:JSON.stringify({p_count:1})});
+      return json({error:'Generation failed',detail:detail.slice(0,500)},502)
+    }
     const result=await response.json()
     const text=result?.candidates?.[0]?.content?.parts?.find(p=>p.text)?.text
-    if(!text)return json({error:'Gemini returned no metadata'},502)
+    if(!text){
+      await supabaseFetch(env,'/rest/v1/rpc/refund_generation_quota',auth,{method:'POST',body:JSON.stringify({p_count:1})});
+      return json({error:'Generation failed'},502)
+    }
     try{
       const parsed=JSON.parse(text)
       if(!parsed.title||!Array.isArray(parsed.keywords)) throw new Error('Invalid metadata')
       const keywords=parsed.keywords.map(String).slice(0,keywordCount)
       if(!keywords.length) throw new Error('No keywords')
       return json({title:String(parsed.title),keywords,remaining:quota.remaining,model:'gemini-3.1-flash-lite'})
-    }catch{return json({error:'Gemini returned invalid metadata'},502)}
+    }catch{
+      await supabaseFetch(env,'/rest/v1/rpc/refund_generation_quota',auth,{method:'POST',body:JSON.stringify({p_count:1})});
+      return json({error:'Generation failed'},502)
+    }
   }
 }

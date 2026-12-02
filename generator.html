@@ -32,7 +32,7 @@
         getUserSubscription()
       ]);
       applyTheme(session.userId);
-      const activeModelLabel = "gemini-3.1-flash-lite";
+      const activeModelLabel = "Automatically Selected";
   
       let selectedFile = null;
       let previewUrl = "";
@@ -49,9 +49,9 @@
               <div>
                 <button id="mf-mobile-menu" class="btn btn-secondary btn-sm mobile-menu-btn" type="button">Menu</button>
                 <h1>Single Image Metadata Generator</h1>
-                <div style="font-size:0.86rem;color:var(--text-muted);">AI Model: Automatically Selected (${escapeHtml(activeModelLabel)})</div>
+                <div style="font-size:0.86rem;color:var(--text-muted);">Processing: ${escapeHtml(activeModelLabel)}</div>
               </div>
-              <span class="badge badge-accent">AI Model: Automatically Selected</span>
+              <span class="badge badge-accent">Processing: Automatically Selected</span>
             </div>
   
             <div class="grid-2">

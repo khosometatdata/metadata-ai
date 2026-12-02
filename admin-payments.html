@@ -1,1 +1,65 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Payments — MetaForge AI</title><link rel="stylesheet" href="assets/css/style.css"><link rel="stylesheet" href="assets/css/dashboard.css"><link rel="stylesheet" href="assets/css/admin.css"><link rel="stylesheet" href="assets/css/responsive.css"></head><body><div id="app"></div><script type="module">import{requireAdminAuth}from"./assets/js/admin-auth.js";import{supabase}from"./supabase-client.js";import{reviewPaymentRecord}from"./assets/js/admin.js";import{renderSecurityBanner,renderAdminSidebar,bindShellEvents}from"./assets/js/dashboard.js";import{escapeHtml,showToast}from"./assets/js/utils.js";const s=requireAdminAuth();if(s){const{data,error}=await supabase.from("payments").select("*,plans(name),profiles(email,full_name)").order("created_at",{ascending:false});if(error)throw error;document.getElementById("app").innerHTML=`${renderSecurityBanner()}<div class="app-shell">${renderAdminSidebar("payments")}<main class="main-content"><div class="topbar"><h1>Payment Approval</h1></div><div class="card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Customer</th><th>Plan</th><th>Amount</th><th>Method</th><th>Status</th><th>Action</th></tr></thead><tbody>${data.map(p=>`<tr><td>${escapeHtml(p.profiles?.email||p.user_id)}</td><td>${escapeHtml(p.plans?.name||p.plan_id)}</td><td>${p.amount} ${escapeHtml(p.currency)}</td><td>${escapeHtml(p.method)}</td><td>${escapeHtml(p.status)}</td><td>${p.status==="pending"?`<button class="btn btn-primary btn-sm approve" data-id="${p.id}">Approve</button> <button class="btn btn-danger btn-sm reject" data-id="${p.id}">Reject</button>`:"—"}</td></tr>`).join("")}</tbody></table></div></div></main></div>`;bindShellEvents(s.userId,true);document.querySelectorAll(".approve").forEach(b=>b.onclick=async()=>{try{await reviewPaymentRecord(b.dataset.id,"approved","Approved by admin");showToast("Payment approved.","success");location.reload()}catch(e){showToast(e.message,"error")}});document.querySelectorAll(".reject").forEach(b=>b.onclick=async()=>{try{await reviewPaymentRecord(b.dataset.id,"rejected","Rejected by admin");showToast("Payment rejected.","success");location.reload()}catch(e){showToast(e.message,"error")}})}</script></body></html>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Payments — MetaForge AI</title><link rel="stylesheet" href="assets/css/style.css"><link rel="stylesheet" href="assets/css/dashboard.css"><link rel="stylesheet" href="assets/css/admin.css"><link rel="stylesheet" href="assets/css/responsive.css"></head><body><div id="app"></div><script type="module">
+import { requireAdminAuth } from "./assets/js/admin-auth.js";
+import { supabase } from "./supabase-client.js";
+import { reviewPaymentRecord } from "./assets/js/admin.js";
+import { renderSecurityBanner, renderAdminSidebar, bindShellEvents } from "./assets/js/dashboard.js";
+import { escapeHtml, showToast } from "./assets/js/utils.js";
+
+async function initAdminPayments() {
+  const s = requireAdminAuth();
+  if (!s) return;
+
+  const { data, error } = await supabase
+    .from("payments")
+    .select("*,plans(name),profiles(email,full_name)")
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+
+  document.getElementById("app").innerHTML = `
+    ${renderSecurityBanner()}
+    <div class="app-shell">
+      ${renderAdminSidebar("payments")}
+      <main class="main-content">
+        <div class="topbar"><h1>Payment Approval</h1></div>
+        <div class="card">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Customer</th><th>Plan</th><th>Amount</th><th>Method</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                ${data.map(p => `<tr><td>${escapeHtml(p.profiles?.email || p.user_id)}</td><td>${escapeHtml(p.plans?.name || p.plan_id)}</td><td>${p.amount} ${escapeHtml(p.currency)}</td><td>${escapeHtml(p.method)}</td><td>${escapeHtml(p.status)}</td><td>${p.status === "pending" ? `<button class="btn btn-primary btn-sm approve" data-id="${p.id}">Approve</button> <button class="btn btn-danger btn-sm reject" data-id="${p.id}">Reject</button>` : "—"}</td></tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  `;
+
+  bindShellEvents(s.userId, true);
+
+  document.querySelectorAll(".approve").forEach(b => b.onclick = async () => {
+    try {
+      await reviewPaymentRecord(b.dataset.id, "approved", "Approved by admin");
+      showToast("Payment approved.", "success");
+      location.reload();
+    } catch (e) {
+      showToast(e.message, "error");
+    }
+  });
+
+  document.querySelectorAll(".reject").forEach(b => b.onclick = async () => {
+    try {
+      await reviewPaymentRecord(b.dataset.id, "rejected", "Rejected by admin");
+      showToast("Payment rejected.", "success");
+      location.reload();
+    } catch (e) {
+      showToast(e.message, "error");
+    }
+  });
+}
+
+initAdminPayments().catch(error => {
+  console.error(error);
+});
+</script></body></html>

@@ -1,1 +1,56 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Gemini Models — MetaForge AI</title><link rel="stylesheet" href="assets/css/style.css"><link rel="stylesheet" href="assets/css/dashboard.css"><link rel="stylesheet" href="assets/css/admin.css"><link rel="stylesheet" href="assets/css/responsive.css"></head><body><div id="app"></div><script type="module">import{requireAdminAuth}from"./assets/js/admin-auth.js";import{renderSecurityBanner,renderAdminSidebar,bindShellEvents}from"./assets/js/dashboard.js";import{getAdminGeminiPolicy,saveAdminGeminiPolicy}from"./assets/js/gemini.js";import{showToast}from"./assets/js/utils.js";const s=requireAdminAuth();if(s){const p=await getAdminGeminiPolicy().catch(()=>({model:"gemini-3.1-flash-lite",mode:"automatic"}));document.getElementById("app").innerHTML=`${renderSecurityBanner()}<div class="app-shell">${renderAdminSidebar("models")}<main class="main-content"><div class="topbar"><h1>Gemini Models</h1></div><div class="card"><h2 class="card-title">Production Model</h2><p style="color:var(--text-muted);font-size:.85rem">Gemini API calls run server-side through Cloudflare Worker.</p><div class="form-group"><label class="form-label">Selected Model</label><select id="model" class="form-select"><option value="gemini-3.1-flash-lite" ${p.model==="gemini-3.1-flash-lite"?"selected":""}>gemini-3.1-flash-lite</option></select></div><button id="save" class="btn btn-primary">Save Model Policy</button></div></main></div>`;bindShellEvents(s.userId,true);document.getElementById("save").onclick=async()=>{await saveAdminGeminiPolicy({model:document.getElementById("model").value,mode:"automatic"});showToast("Model policy saved.","success")}}</script></body></html>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Gemini Models — MetaForge AI</title><link rel="stylesheet" href="assets/css/style.css"><link rel="stylesheet" href="assets/css/dashboard.css"><link rel="stylesheet" href="assets/css/admin.css"><link rel="stylesheet" href="assets/css/responsive.css"></head><body><div id="app"></div><script type="module">
+import { requireAdminAuth } from "./assets/js/admin-auth.js";
+import { renderSecurityBanner, renderAdminSidebar, bindShellEvents } from "./assets/js/dashboard.js";
+import { getAdminGeminiPolicy, saveAdminGeminiPolicy } from "./assets/js/gemini.js";
+import { showToast } from "./assets/js/utils.js";
+
+async function initAdminModels() {
+  const s = requireAdminAuth();
+  if (!s) return;
+
+  const p = await getAdminGeminiPolicy().catch(() => ({
+    model: "gemini-3.1-flash-lite",
+    mode: "automatic"
+  }));
+
+  document.getElementById("app").innerHTML = `
+    ${renderSecurityBanner()}
+    <div class="app-shell">
+      ${renderAdminSidebar("models")}
+      <main class="main-content">
+        <div class="topbar"><h1>Gemini Models</h1></div>
+        <div class="card">
+          <h2 class="card-title">Production Model</h2>
+          <p style="color:var(--text-muted);font-size:.85rem">Gemini API calls run server-side through Cloudflare Worker.</p>
+          <div class="form-group">
+            <label class="form-label">Selected Model</label>
+            <select id="model" class="form-select">
+              <option value="gemini-3.1-flash-lite" ${p.model === "gemini-3.1-flash-lite" ? "selected" : ""}>gemini-3.1-flash-lite</option>
+            </select>
+          </div>
+          <button id="save" class="btn btn-primary">Save Model Policy</button>
+        </div>
+      </main>
+    </div>
+  `;
+
+  bindShellEvents(s.userId, true);
+
+  document.getElementById("save").onclick = async () => {
+    try {
+      await saveAdminGeminiPolicy({
+        model: document.getElementById("model").value,
+        mode: "automatic"
+      });
+      showToast("Model policy saved.", "success");
+    } catch (e) {
+      showToast(e.message, "error");
+    }
+  };
+}
+
+initAdminModels().catch(error => {
+  console.error(error);
+  showToast(error.message || "Failed to load model settings.", "error");
+});
+</script></body></html>

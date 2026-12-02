@@ -69,3 +69,6 @@ export async function assignSubscription(userId, planId, extra = {}) {
   if(error) throw error;
   return normalizeSubscription(data);
 }
+export async function getAllPlans() {
+  return getPlans(false);
+}

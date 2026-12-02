@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generation History — MetaForge AI</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/dashboard.css" />
+  <link rel="stylesheet" href="assets/css/admin.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css" />
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+  import { requireAuth } from "./assets/js/auth.js";
+  import { applyTheme, renderSecurityBanner, renderCustomerSidebar, bindShellEvents } from "./assets/js/dashboard.js";
+  import { getUserHistory, deleteHistoryRecord, clearUserHistory, exportHistoryToCsv } from "./assets/js/history.js";
+  import { confirmDialog, formatDateTime, showToast, escapeHtml } from "./assets/js/utils.js";
+
+  const session = requireAuth();
+  if (session) {
+    applyTheme(session.userId);
+    document.getElementById("app").innerHTML = `
+      ${renderSecurityBanner()}
+      <div class="app-shell">
+        ${renderCustomerSidebar("history", session)}
+        <main class="main-content">
+          <div class="topbar">
+            <div>
+              <button id="mf-mobile-menu" class="btn btn-secondary btn-sm mobile-menu-btn" type="button">Menu</button>
+              <h1>Generation History</h1>
+              <div style="font-size:0.86rem;color:var(--text-muted);">Search, copy, export, or clear saved metadata records</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btn-export-hist" class="btn btn-secondary btn-sm" type="button">Export CSV</button>
+              <button id="btn-clear-hist" class="btn btn-danger btn-sm" type="button">Clear History</button>
+            </div>
+          </div>
+          <div class="card" style="margin-bottom:18px;">
+            <div class="grid-2">
+              <input id="search-hist" type="text" class="form-control" placeholder="Search by filename or title..." />
+              <input id="filter-date" type="date" class="form-control" />
+            </div>
+          </div>
+          <div id="history-list"></div>
+        </main>
+      </div>`;
+    bindShellEvents(session.userId, false);
+
+    async function renderList() {
+      const q=document.getElementById("search-hist").value.trim().toLowerCase();
+      const dFilter=document.getElementById("filter-date").value;
+      const records=(await getUserHistory()).filter(r=>{
+        const matchQ=!q || r.filename.toLowerCase().includes(q) || r.title.toLowerCase().includes(q) || (r.keywords||[]).some(k=>String(k).toLowerCase().includes(q));
+        const matchD=!dFilter || String(r.createdAt||"").startsWith(dFilter);
+        return matchQ && matchD;
+      });
+      const listEl=document.getElementById("history-list");
+      if(!records.length){listEl.innerHTML='<div class="card" style="text-align:center;color:var(--text-muted);">No matching history records found.</div>';return;}
+      listEl.innerHTML=records.map(r=>`
+        <div class="card" style="margin-bottom:12px;" data-id="${r.id}">
+          <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;">
+            <div style="flex:1;min-width:240px;">
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong>${escapeHtml(r.title)}</strong><span style="font-size:0.78rem;color:var(--text-muted);">${formatDateTime(r.createdAt)}</span></div>
+              <div style="font-size:0.8rem;color:var(--text-muted);margin:4px 0;">File: <code>${escapeHtml(r.filename)}</code></div>
+              <div style="font-size:0.82rem;color:var(--text-secondary);">Keywords (${(r.keywords||[]).length}): ${(r.keywords||[]).map(escapeHtml).join(", ")}</div>
+              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;"><button type="button" class="btn btn-secondary btn-sm act-copy">Copy Metadata</button><button type="button" class="btn btn-ghost btn-sm act-del" style="color:var(--danger);">Delete</button></div>
+            </div>
+          </div>
+        </div>`).join("");
+      listEl.querySelectorAll("[data-id]").forEach(el=>{
+        const rec=records.find(x=>x.id===el.dataset.id);
+        el.querySelector(".act-copy").addEventListener("click",async()=>{await navigator.clipboard?.writeText("Title: "+rec.title+"\nKeywords: "+(rec.keywords||[]).join(", "));showToast("Copied metadata to clipboard.","success");});
+        el.querySelector(".act-del").addEventListener("click",async()=>{await deleteHistoryRecord(rec.id);showToast("Deleted record.","info");renderList();});
+      });
+    }
+
+    document.getElementById("search-hist").addEventListener("input",renderList);
+    document.getElementById("filter-date").addEventListener("change",renderList);
+    document.getElementById("btn-export-hist").addEventListener("click",async()=>{exportHistoryToCsv(await getUserHistory());showToast("Exported history CSV.","success");});
+    document.getElementById("btn-clear-hist").addEventListener("click",async()=>{
+      const ok=await confirmDialog({title:"Clear All History?",message:"This removes all saved metadata history entries for your account.",confirmText:"Clear History",danger:true});
+      if(ok){await clearUserHistory();showToast("History cleared.","info");renderList();}
+    });
+    await renderList();
+  }
+</script>
+</body>
+</html>

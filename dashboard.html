@@ -3,15 +3,51 @@
   import { requireAuth } from "./assets/js/auth.js";
   import { getUserSubscription, getUserUsage } from "./assets/js/subscriptions.js";
   import { getUserHistory } from "./assets/js/history.js";
-  import { getUserGeminiConfig } from "./assets/js/gemini.js";
   import { applyTheme, renderSecurityBanner, renderCustomerSidebar, bindShellEvents } from "./assets/js/dashboard.js";
   import { escapeHtml, formatDate } from "./assets/js/utils.js";
+
   const session=requireAuth();
-  if(session){applyTheme(session.userId);const sub=getUserSubscription(session.userId),usage=getUserUsage(session.userId),history=getUserHistory(session.userId),gem=getUserGeminiConfig(session.userId);const remaining=Math.max(0,Number(sub.dailyLimit||0)-usage.todayCount),pct=sub.dailyLimit>0?Math.min(100,Math.round(usage.todayCount/sub.dailyLimit*100)):0;
-  document.getElementById("app").innerHTML=`
-  ${renderSecurityBanner()}<div class="app-shell">${renderCustomerSidebar("overview",session)}<main class="main-content"><div class="topbar"><div><button id="mf-mobile-menu" class="btn btn-secondary btn-sm mobile-menu-btn" type="button">Menu</button><h1>Overview</h1><div style="font-size:.86rem;color:var(--text-muted);">Welcome back, ${escapeHtml(session.name)}</div></div><div style="display:flex;gap:10px;flex-wrap:wrap;"><a href="generator.html" class="btn btn-primary">Quick Generate</a><a href="subscription.html" class="btn btn-secondary">Upgrade Plan</a></div></div>
-  ${!gem.primaryKey&&!gem.secondaryKey?`<div class="card" style="border-color:var(--warning);background:var(--warning-soft);margin-bottom:20px;"><strong>Gemini API Key Required:</strong> No Gemini API key is saved yet. <a href="api-keys.html">Configure your Primary or Secondary Gemini key</a> to analyze images.</div>`:""}
-  <div class="kpi-grid"><div class="kpi-card"><div class="kpi-label">Current Subscription</div><div class="kpi-value">${escapeHtml(sub.planName)}</div><div class="kpi-meta">Status: <span class="badge ${sub.effectiveStatus==="active"?"badge-success":"badge-danger"}">${escapeHtml(sub.effectiveStatus)}</span></div></div><div class="kpi-card"><div class="kpi-label">Daily Usage</div><div class="kpi-value">${usage.todayCount} / ${sub.dailyLimit}</div><div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div><div class="kpi-meta">Remaining today: <strong>${remaining}</strong></div></div><div class="kpi-card"><div class="kpi-label">Total Images Processed</div><div class="kpi-value">${usage.totalImagesProcessed}</div><div class="kpi-meta">Batch limit: ${sub.batchLimit} images</div></div><div class="kpi-card"><div class="kpi-label">Total Metadata Generated</div><div class="kpi-value">${usage.totalMetadataGenerated}</div><div class="kpi-meta">Saved records: ${history.length}</div></div></div>
-  <div class="card"><div class="card-header"><div><h2 class="card-title">Recent Generation History</h2><p class="card-subtitle">Latest metadata generated in this browser</p></div><a href="history.html" class="btn btn-secondary btn-sm">View All</a></div>${history.length===0?`<div style="padding:24px;text-align:center;color:var(--text-muted);">No metadata generated yet. Click <strong>Quick Generate</strong> to analyze your first image.</div>`:`<div class="table-wrap"><table class="data-table"><thead><tr><th>Filename</th><th>Title</th><th>Keywords</th><th>Date</th></tr></thead><tbody>${history.slice(0,6).map(h=>`<tr><td><code>${escapeHtml(h.filename)}</code></td><td>${escapeHtml(h.title)}</td><td>${(h.keywords||[]).length} tags</td><td>${formatDate(h.createdAt)}</td></tr>`).join("")}</tbody></table></div>`}</div></main></div>`;
-  bindShellEvents(session.userId,false);}
+  if(session){
+    applyTheme(session.userId);
+    const [sub,usage,history]=await Promise.all([
+      getUserSubscription(),
+      getUserUsage(),
+      getUserHistory()
+    ]);
+    const remaining=Math.max(0,Number(sub.dailyLimit||0)-usage.todayCount);
+    const pct=sub.dailyLimit>0?Math.min(100,Math.round(usage.todayCount/sub.dailyLimit*100)):0;
+    document.getElementById("app").innerHTML=`
+      ${renderSecurityBanner()}
+      <div class="app-shell">
+        ${renderCustomerSidebar("overview",session)}
+        <main class="main-content">
+          <div class="topbar">
+            <div>
+              <button id="mf-mobile-menu" class="btn btn-secondary btn-sm mobile-menu-btn" type="button">Menu</button>
+              <h1>Overview</h1>
+              <div style="font-size:.86rem;color:var(--text-muted);">Welcome back, ${escapeHtml(session.name || session.email)}</div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <a href="generator.html" class="btn btn-primary">Quick Generate</a>
+              <a href="subscription.html" class="btn btn-secondary">Upgrade Plan</a>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-label">Current Subscription</div><div class="kpi-value">${escapeHtml(sub.planName)}</div><div class="kpi-meta">Status: <span class="badge ${sub.effectiveStatus==="active"?"badge-success":"badge-danger"}">${escapeHtml(sub.effectiveStatus)}</span></div></div>
+            <div class="kpi-card"><div class="kpi-label">Daily Usage</div><div class="kpi-value">${usage.todayCount} / ${sub.dailyLimit}</div><div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div><div class="kpi-meta">Remaining today: <strong>${remaining}</strong></div></div>
+            <div class="kpi-card"><div class="kpi-label">Total Images Processed</div><div class="kpi-value">${usage.totalImagesProcessed}</div><div class="kpi-meta">Batch limit: ${sub.batchLimit} images</div></div>
+            <div class="kpi-card"><div class="kpi-label">Total Metadata Generated</div><div class="kpi-value">${usage.totalMetadataGenerated}</div><div class="kpi-meta">Saved records: ${history.length}</div></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div><h2 class="card-title">Recent Generation History</h2><p class="card-subtitle">Latest metadata generated for your account</p></div><a href="history.html" class="btn btn-secondary btn-sm">View All</a></div>
+            ${history.length===0
+              ? `<div style="padding:24px;text-align:center;color:var(--text-muted);">No metadata generated yet. Click <strong>Quick Generate</strong> to analyze your first image.</div>`
+              : `<div class="table-wrap"><table class="data-table"><thead><tr><th>Filename</th><th>Title</th><th>Keywords</th><th>Date</th></tr></thead><tbody>${history.slice(0,6).map(h=>`<tr><td><code>${escapeHtml(h.filename)}</code></td><td>${escapeHtml(h.title)}</td><td>${(h.keywords||[]).length} tags</td><td>${formatDate(h.createdAt)}</td></tr>`).join("")}</tbody></table></div>`}
+          </div>
+        </main>
+      </div>`;
+    bindShellEvents(session.userId,false);
+  }
 </script></body></html>

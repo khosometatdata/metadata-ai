@@ -2,122 +2,51 @@
 import { requireAdminAuth } from "./assets/js/admin-auth.js";
 import { supabase } from "./supabase-client.js";
 import { updatePlanDefinition } from "./assets/js/admin.js";
-import {
-  renderSecurityBanner,
-  renderAdminSidebar,
-  bindShellEvents
-} from "./assets/js/dashboard.js";
+import { renderSecurityBanner, renderAdminSidebar, bindShellEvents } from "./assets/js/dashboard.js";
 import { escapeHtml, showToast } from "./assets/js/utils.js";
 
 async function initAdminPlans() {
   const s = requireAdminAuth();
-
   if (!s) return;
-
-  const { data, error } = await supabase
-    .from("plans")
-    .select("*")
-    .order("price_monthly");
-
+  const { data, error } = await supabase.from("plans").select("*").order("price_monthly");
   if (error) throw error;
 
   document.getElementById("app").innerHTML = `
     ${renderSecurityBanner()}
-    <div class="app-shell">
-      ${renderAdminSidebar("plans")}
-
-      <main class="main-content">
-        <div class="topbar">
-          <h1>Plans & Limits</h1>
-        </div>
-
-        <div class="card">
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Plan</th>
-                  <th>Monthly Price</th>
-                  <th>Daily</th>
-                  <th>Batch</th>
-                  <th>History</th>
-                  <th>Enabled</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                ${data.map(p => `
-                  <tr>
-                    <td>${escapeHtml(p.name)}</td>
-
-                    <td>
-                      <input
-                        class="form-control price"
-                        data-id="${p.id}"
-                        value="${p.price_monthly}"
-                      >
-                    </td>
-
-                    <td>${p.daily_limit}</td>
-                    <td>${p.batch_limit}</td>
-                    <td>${p.history_limit}</td>
-
-                    <td>
-                      <input
-                        type="checkbox"
-                        class="en"
-                        data-id="${p.id}"
-                        ${p.enabled ? "checked" : ""}
-                      >
-                    </td>
-
-                    <td>
-                      <button
-                        class="btn btn-primary btn-sm save"
-                        data-id="${p.id}"
-                      >
-                        Save
-                      </button>
-                    </td>
-                  </tr>
-                `).join("")}
-              </tbody>
-            </table>
-          </div>
-        </div>
+    <div class="app-shell">${renderAdminSidebar("plans")}
+      <main class="main-content"><div class="topbar"><h1>Plans & Limits</h1></div>
+        <div class="card"><div class="table-wrap"><table class="data-table">
+          <thead><tr><th>Plan</th><th>Monthly Price</th><th>Daily</th><th>Batch</th><th>History</th><th>Enabled</th><th>Action</th></tr></thead>
+          <tbody>${(data || []).map(p => `
+            <tr>
+              <td>${escapeHtml(p.name)}</td>
+              <td><input class="form-control price" type="number" step="0.01" data-id="${p.id}" value="${p.price_monthly}"></td>
+              <td><input class="form-control daily" type="number" min="0" data-id="${p.id}" value="${p.daily_limit}"></td>
+              <td><input class="form-control batch" type="number" min="0" data-id="${p.id}" value="${p.batch_limit}"></td>
+              <td><input class="form-control history" type="number" min="0" data-id="${p.id}" value="${p.history_limit}"></td>
+              <td><input type="checkbox" class="en" data-id="${p.id}" ${p.enabled ? "checked" : ""}></td>
+              <td><button class="btn btn-primary btn-sm save" data-id="${p.id}">Save</button></td>
+            </tr>`).join("")}</tbody>
+        </table></div></div>
       </main>
-    </div>
-  `;
-
+    </div>`;
   bindShellEvents(s.userId, true);
 
   document.querySelectorAll(".save").forEach(button => {
     button.onclick = async () => {
-      const p = data.find(x => x.id === button.dataset.id);
-
+      const id = button.dataset.id;
       try {
-        await updatePlanDefinition(p.id, {
-          price_monthly: Number(
-            document.querySelector(
-              `.price[data-id="${p.id}"]`
-            ).value
-          ),
-          enabled: document.querySelector(
-            `.en[data-id="${p.id}"]`
-          ).checked
+        await updatePlanDefinition(id, {
+          price_monthly: Number(document.querySelector(`.price[data-id="${id}"]`).value),
+          daily_limit: Number(document.querySelector(`.daily[data-id="${id}"]`).value),
+          batch_limit: Number(document.querySelector(`.batch[data-id="${id}"]`).value),
+          history_limit: Number(document.querySelector(`.history[data-id="${id}"]`).value),
+          enabled: document.querySelector(`.en[data-id="${id}"]`).checked
         });
-
-        showToast("Plan updated.", "success");
-      } catch (e) {
-        showToast(e.message, "error");
-      }
+        showToast("Plan limits updated.", "success");
+      } catch (e) { showToast(e.message, "error"); }
     };
   });
 }
-
-initAdminPlans().catch(error => {
-  console.error(error);
-  showToast(error.message || "Failed to load plans.", "error");
-});
+initAdminPlans().catch(error => { console.error(error); showToast(error.message || "Failed to load plans.", "error"); });
 </script></body></html>

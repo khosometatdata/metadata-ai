@@ -15,19 +15,21 @@
   import { requireAuth } from "./assets/js/auth.js";
   import { applyTheme, renderSecurityBanner, renderCustomerSidebar, bindShellEvents } from "./assets/js/dashboard.js";
   import { validateImageFile, formatMetadataForClipboard } from "./assets/js/metadata.js";
-  import { generateImageMetadata, getUserGeminiConfig } from "./assets/js/gemini.js";
-  import { checkGenerationQuota, recordGenerationUsage } from "./assets/js/subscriptions.js";
+  import { generateImageMetadata } from "./assets/js/gemini.js";
+  import { getUserSubscription } from "./assets/js/subscriptions.js";
   import { addHistoryRecord } from "./assets/js/history.js";
-  import { storage, STORAGE_KEYS } from "./assets/js/storage.js";
+  import { getUserPreferences } from "./supabase-client.js";
   import { APP_CONFIG } from "./assets/js/config.js";
   import { normalizeKeywords, sanitizeTitle, formatBytes, showToast, escapeHtml } from "./assets/js/utils.js";
 
   const session = requireAuth();
   if (session) {
+    const [preferences, sub] = await Promise.all([
+      getUserPreferences().catch(() => null),
+      getUserSubscription()
+    ]);
     applyTheme(session.userId);
-    const userSettings = storage.read(STORAGE_KEYS.SETTINGS, { users: {} }).users?.[session.userId] || {};
-    const gemCfg = getUserGeminiConfig(session.userId);
-    const activeModelLabel = gemCfg.primary.selectedModel || gemCfg.secondary.selectedModel || "Auto on first run";
+    const activeModelLabel = "gemini-3.1-flash-lite";
 
     let selectedFile = null;
     let previewUrl = "";
@@ -61,8 +63,7 @@
               <div id="file-info" style="display:none;margin-top:16px;">
                 <img id="img-preview" alt="Selected preview" style="width:100%;max-height:280px;object-fit:contain;border-radius:var(--radius-md);background:var(--bg-subtle);border:1px solid var(--border-color);" />
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:0.84rem;color:var(--text-secondary);">
-                  <span id="meta-filename"></span>
-                  <span id="meta-size"></span>
+                  <span id="meta-filename"></span><span id="meta-size"></span>
                 </div>
                 <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;">
                   <button id="btn-generate" class="btn btn-primary" type="button">Generate Metadata</button>
@@ -77,10 +78,7 @@
 
             <div class="card">
               <div class="card-header">
-                <div>
-                  <h2 class="card-title">2. Metadata Editor</h2>
-                  <p class="card-subtitle">Edit title and keyword chips before saving or copying</p>
-                </div>
+                <div><h2 class="card-title">2. Metadata Editor</h2><p class="card-subtitle">Edit title and keyword chips before saving or copying</p></div>
                 <button id="btn-save-history" class="btn btn-primary btn-sm" type="button" disabled>Save Metadata</button>
               </div>
 
@@ -136,27 +134,16 @@
       kwCounter.textContent = `${currentKeywords.length} / ${APP_CONFIG.maxKeywords}`;
       kwChips.innerHTML = currentKeywords.length === 0
         ? `<span style="font-size:0.82rem;color:var(--text-muted);">No keywords yet.</span>`
-        : currentKeywords.map((kw, i) => `
-            <span class="chip">${escapeHtml(kw)}<button type="button" data-idx="${i}" aria-label="Remove keyword">&times;</button></span>
-          `).join("");
-
+        : currentKeywords.map((kw, i) => `<span class="chip">${escapeHtml(kw)}<button type="button" data-idx="${i}" aria-label="Remove keyword">&times;</button></span>`).join("");
       kwChips.querySelectorAll("button[data-idx]").forEach((btn) => {
-        btn.onclick = () => {
-          const idx = Number(btn.dataset.idx);
-          currentKeywords.splice(idx, 1);
-          renderEditor();
-        };
+        btn.onclick = () => { currentKeywords.splice(Number(btn.dataset.idx), 1); renderEditor(); };
       });
-
       saveBtn.disabled = !currentTitle || currentKeywords.length < 1;
     }
 
     function handleFileSelect(file) {
       const check = validateImageFile(file);
-      if (!check.valid) {
-        showToast(check.error, "error");
-        return;
-      }
+      if (!check.valid) { showToast(check.error, "error"); return; }
       selectedFile = file;
       const reader = new FileReader();
       reader.onload = () => {
@@ -172,19 +159,11 @@
     dropzone.addEventListener("click", () => fileInput.click());
     dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
     dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
-    dropzone.addEventListener("drop", (e) => {
-      e.preventDefault();
-      dropzone.classList.remove("dragover");
-      if (e.dataTransfer?.files?.[0]) handleFileSelect(e.dataTransfer.files[0]);
-    });
-    fileInput.addEventListener("change", (e) => {
-      if (e.target.files?.[0]) handleFileSelect(e.target.files[0]);
-    });
+    dropzone.addEventListener("drop", (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); if (e.dataTransfer?.files?.[0]) handleFileSelect(e.dataTransfer.files[0]); });
+    fileInput.addEventListener("change", (e) => { if (e.target.files?.[0]) handleFileSelect(e.target.files[0]); });
 
     document.getElementById("btn-remove").addEventListener("click", () => {
-      selectedFile = null;
-      previewUrl = "";
-      fileInput.value = "";
+      selectedFile = null; previewUrl = ""; fileInput.value = "";
       document.getElementById("file-info").style.display = "none";
     });
 
@@ -192,46 +171,29 @@
 
     document.getElementById("btn-add-kw").addEventListener("click", () => {
       const inp = document.getElementById("new-kw-input");
-      const merged = normalizeKeywords([...currentKeywords, inp.value], APP_CONFIG.maxKeywords);
-      currentKeywords = merged;
+      currentKeywords = normalizeKeywords([...currentKeywords, inp.value], APP_CONFIG.maxKeywords);
       inp.value = "";
       renderEditor();
     });
 
     async function runGeneration(mode = "all") {
       if (busy) return;
-      if (!selectedFile) {
-        showToast("Please upload an image first.", "warning");
-        return;
-      }
-      const quota = checkGenerationQuota(session.userId, 1);
-      if (!quota.allowed) {
-        showToast(quota.reason, "error");
-        return;
-      }
+      if (!selectedFile) { showToast("Please upload an image first.", "warning"); return; }
 
       busy = true;
       document.getElementById("gen-loading").style.display = "block";
       try {
         const res = await generateImageMetadata({
-          userId: session.userId,
           file: selectedFile,
-          language: userSettings.language || APP_CONFIG.defaultLanguage,
-          keywordTarget: userSettings.defaultKeywordCount || APP_CONFIG.defaultKeywordTarget,
-          mode
+          language: preferences?.language || APP_CONFIG.defaultLanguage,
+          keywordTarget: preferences?.default_keyword_count || preferences?.defaultKeywordCount || APP_CONFIG.defaultKeywordTarget
         });
-        if (mode === "title") {
-          currentTitle = res.title;
-        } else if (mode === "keywords") {
-          currentKeywords = res.keywords;
-        } else {
-          currentTitle = res.title;
-          currentKeywords = res.keywords;
-        }
+        if (mode === "title") currentTitle = res.title;
+        else if (mode === "keywords") currentKeywords = res.keywords;
+        else { currentTitle = res.title; currentKeywords = res.keywords; }
         titleInput.value = currentTitle;
-        recordGenerationUsage(session.userId, 1, false);
         renderEditor();
-        showToast(`Generated via ${res.usedKey} (${res.model}).`, "success");
+        showToast(`Generated successfully. ${res.remaining ?? "Updated quota"} generations remaining today.`, "success");
       } catch (err) {
         showToast(err.message || "Generation failed.", "error");
       } finally {
@@ -245,26 +207,17 @@
     document.getElementById("btn-regen-kw").addEventListener("click", () => runGeneration("keywords"));
     document.getElementById("btn-regen-all").addEventListener("click", () => runGeneration("all"));
 
-    document.getElementById("btn-copy-title").addEventListener("click", async () => {
-      await navigator.clipboard?.writeText(titleInput.value);
-      showToast("Title copied to clipboard.", "success");
-    });
-
-    document.getElementById("btn-copy-kw").addEventListener("click", async () => {
-      await navigator.clipboard?.writeText(formatMetadataForClipboard(titleInput.value, currentKeywords));
-      showToast("Keywords copied to clipboard.", "success");
-    });
+    document.getElementById("btn-copy-title").addEventListener("click", async () => { await navigator.clipboard?.writeText(titleInput.value); showToast("Title copied to clipboard.", "success"); });
+    document.getElementById("btn-copy-kw").addEventListener("click", async () => { await navigator.clipboard?.writeText(formatMetadataForClipboard(titleInput.value, currentKeywords)); showToast("Keywords copied to clipboard.", "success"); });
 
     saveBtn.addEventListener("click", async () => {
       if (!selectedFile) return;
-      await addHistoryRecord({
-        userId: session.userId,
-        filename: selectedFile.name,
-        title: titleInput.value,
-        keywords: currentKeywords,
-        thumbDataUrl: previewUrl
-      });
-      showToast("Saved metadata record to Generation History.", "success");
+      try {
+        await addHistoryRecord({filename:selectedFile.name,title:titleInput.value,keywords:currentKeywords});
+        showToast("Saved metadata record to Generation History.", "success");
+      } catch (err) {
+        showToast(err.message || "Could not save metadata.", "error");
+      }
     });
 
     renderEditor();

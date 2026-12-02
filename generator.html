@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Single Image Metadata Generator — MetaForge AI</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/dashboard.css" />
+  <link rel="stylesheet" href="assets/css/admin.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css" />
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+  import { requireAuth } from "./assets/js/auth.js";
+  import { applyTheme, renderSecurityBanner, renderCustomerSidebar, bindShellEvents } from "./assets/js/dashboard.js";
+  import { validateImageFile, formatMetadataForClipboard } from "./assets/js/metadata.js";
+  import { generateImageMetadata, getUserGeminiConfig } from "./assets/js/gemini.js";
+  import { checkGenerationQuota, recordGenerationUsage } from "./assets/js/subscriptions.js";
+  import { addHistoryRecord } from "./assets/js/history.js";
+  import { storage, STORAGE_KEYS } from "./assets/js/storage.js";
+  import { APP_CONFIG } from "./assets/js/config.js";
+  import { normalizeKeywords, sanitizeTitle, formatBytes, showToast, escapeHtml } from "./assets/js/utils.js";
+
+  const session = requireAuth();
+  if (session) {
+    applyTheme(session.userId);
+    const userSettings = storage.read(STORAGE_KEYS.SETTINGS, { users: {} }).users?.[session.userId] || {};
+    const gemCfg = getUserGeminiConfig(session.userId);
+    const activeModelLabel = gemCfg.primary.selectedModel || gemCfg.secondary.selectedModel || "Auto on first run";
+
+    let selectedFile = null;
+    let previewUrl = "";
+    let currentTitle = "";
+    let currentKeywords = [];
+    let busy = false;
+
+    document.getElementById("app").innerHTML = `
+      ${renderSecurityBanner()}
+      <div class="app-shell">
+        ${renderCustomerSidebar("generator", session)}
+        <main class="main-content">
+          <div class="topbar">
+            <div>
+              <button id="mf-mobile-menu" class="btn btn-secondary btn-sm mobile-menu-btn" type="button">Menu</button>
+              <h1>Single Image Metadata Generator</h1>
+              <div style="font-size:0.86rem;color:var(--text-muted);">AI Model: Automatically Selected (${escapeHtml(activeModelLabel)})</div>
+            </div>
+            <span class="badge badge-accent">AI Model: Automatically Selected</span>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h2 class="card-title" style="margin-bottom:12px;">1. Upload Image</h2>
+              <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload image file">
+                <div style="font-weight:600;margin-bottom:4px;">Drag & drop an image here, or click to browse</div>
+                <div style="font-size:0.82rem;color:var(--text-muted);">Supported: JPG, JPEG, PNG, WEBP • Max ${APP_CONFIG.maxFileSizeMB} MB</div>
+                <input id="file-input" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden />
+              </div>
+
+              <div id="file-info" style="display:none;margin-top:16px;">
+                <img id="img-preview" alt="Selected preview" style="width:100%;max-height:280px;object-fit:contain;border-radius:var(--radius-md);background:var(--bg-subtle);border:1px solid var(--border-color);" />
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:0.84rem;color:var(--text-secondary);">
+                  <span id="meta-filename"></span>
+                  <span id="meta-size"></span>
+                </div>
+                <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;">
+                  <button id="btn-generate" class="btn btn-primary" type="button">Generate Metadata</button>
+                  <button id="btn-remove" class="btn btn-secondary" type="button">Remove Image</button>
+                </div>
+              </div>
+              <div id="gen-loading" style="display:none;margin-top:16px;">
+                <div class="skeleton" style="height:18px;width:70%;margin-bottom:8px;"></div>
+                <div class="skeleton" style="height:64px;width:100%;"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">2. Metadata Editor</h2>
+                  <p class="card-subtitle">Edit title and keyword chips before saving or copying</p>
+                </div>
+                <button id="btn-save-history" class="btn btn-primary btn-sm" type="button" disabled>Save Metadata</button>
+              </div>
+
+              <div class="form-group">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <label class="form-label" for="title-input" style="margin-bottom:0;">Title</label>
+                  <span id="title-counter" class="badge badge-neutral">0 / 100</span>
+                </div>
+                <input id="title-input" type="text" class="form-control" maxlength="100" placeholder="Generated stock title appears here..." style="margin-top:6px;" />
+              </div>
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+                <button id="btn-copy-title" class="btn btn-secondary btn-sm" type="button">Copy Title</button>
+                <button id="btn-regen-title" class="btn btn-ghost btn-sm" type="button">Regenerate Title</button>
+                <button id="btn-regen-all" class="btn btn-ghost btn-sm" type="button">Regenerate All</button>
+              </div>
+
+              <div class="form-group">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <label class="form-label" style="margin-bottom:0;">Keywords (1–50 unique)</label>
+                  <span id="kw-counter" class="badge badge-accent">0 / 50</span>
+                </div>
+                <div id="kw-chips" class="keyword-box"></div>
+                <div style="display:flex;gap:8px;margin-top:8px;">
+                  <input id="new-kw-input" type="text" class="form-control" placeholder="Add keyword(s) separated by comma..." />
+                  <button id="btn-add-kw" class="btn btn-secondary btn-sm" type="button">Add</button>
+                </div>
+              </div>
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="btn-copy-kw" class="btn btn-secondary btn-sm" type="button">Copy All Keywords</button>
+                <button id="btn-regen-kw" class="btn btn-ghost btn-sm" type="button">Regenerate Keywords</button>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    `;
+    bindShellEvents(session.userId, false);
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("file-input");
+    const titleInput = document.getElementById("title-input");
+    const titleCounter = document.getElementById("title-counter");
+    const kwCounter = document.getElementById("kw-counter");
+    const kwChips = document.getElementById("kw-chips");
+    const saveBtn = document.getElementById("btn-save-history");
+
+    function renderEditor() {
+      currentTitle = sanitizeTitle(titleInput.value, APP_CONFIG.maxTitleLength);
+      titleInput.value = currentTitle;
+      titleCounter.textContent = `${currentTitle.length} / ${APP_CONFIG.maxTitleLength}`;
+      kwCounter.textContent = `${currentKeywords.length} / ${APP_CONFIG.maxKeywords}`;
+      kwChips.innerHTML = currentKeywords.length === 0
+        ? `<span style="font-size:0.82rem;color:var(--text-muted);">No keywords yet.</span>`
+        : currentKeywords.map((kw, i) => `
+            <span class="chip">${escapeHtml(kw)}<button type="button" data-idx="${i}" aria-label="Remove keyword">&times;</button></span>
+          `).join("");
+
+      kwChips.querySelectorAll("button[data-idx]").forEach((btn) => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.idx);
+          currentKeywords.splice(idx, 1);
+          renderEditor();
+        };
+      });
+
+      saveBtn.disabled = !currentTitle || currentKeywords.length < 1;
+    }
+
+    function handleFileSelect(file) {
+      const check = validateImageFile(file);
+      if (!check.valid) {
+        showToast(check.error, "error");
+        return;
+      }
+      selectedFile = file;
+      const reader = new FileReader();
+      reader.onload = () => {
+        previewUrl = String(reader.result || "");
+        document.getElementById("img-preview").src = previewUrl;
+        document.getElementById("meta-filename").textContent = file.name;
+        document.getElementById("meta-size").textContent = formatBytes(file.size);
+        document.getElementById("file-info").style.display = "block";
+      };
+      reader.readAsDataURL(file);
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer?.files?.[0]) handleFileSelect(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files?.[0]) handleFileSelect(e.target.files[0]);
+    });
+
+    document.getElementById("btn-remove").addEventListener("click", () => {
+      selectedFile = null;
+      previewUrl = "";
+      fileInput.value = "";
+      document.getElementById("file-info").style.display = "none";
+    });
+
+    titleInput.addEventListener("input", renderEditor);
+
+    document.getElementById("btn-add-kw").addEventListener("click", () => {
+      const inp = document.getElementById("new-kw-input");
+      const merged = normalizeKeywords([...currentKeywords, inp.value], APP_CONFIG.maxKeywords);
+      currentKeywords = merged;
+      inp.value = "";
+      renderEditor();
+    });
+
+    async function runGeneration(mode = "all") {
+      if (busy) return;
+      if (!selectedFile) {
+        showToast("Please upload an image first.", "warning");
+        return;
+      }
+      const quota = checkGenerationQuota(session.userId, 1);
+      if (!quota.allowed) {
+        showToast(quota.reason, "error");
+        return;
+      }
+
+      busy = true;
+      document.getElementById("gen-loading").style.display = "block";
+      try {
+        const res = await generateImageMetadata({
+          userId: session.userId,
+          file: selectedFile,
+          language: userSettings.language || APP_CONFIG.defaultLanguage,
+          keywordTarget: userSettings.defaultKeywordCount || APP_CONFIG.defaultKeywordTarget,
+          mode
+        });
+        if (mode === "title") {
+          currentTitle = res.title;
+        } else if (mode === "keywords") {
+          currentKeywords = res.keywords;
+        } else {
+          currentTitle = res.title;
+          currentKeywords = res.keywords;
+        }
+        titleInput.value = currentTitle;
+        recordGenerationUsage(session.userId, 1, false);
+        renderEditor();
+        showToast(`Generated via ${res.usedKey} (${res.model}).`, "success");
+      } catch (err) {
+        showToast(err.message || "Generation failed.", "error");
+      } finally {
+        busy = false;
+        document.getElementById("gen-loading").style.display = "none";
+      }
+    }
+
+    document.getElementById("btn-generate").addEventListener("click", () => runGeneration("all"));
+    document.getElementById("btn-regen-title").addEventListener("click", () => runGeneration("title"));
+    document.getElementById("btn-regen-kw").addEventListener("click", () => runGeneration("keywords"));
+    document.getElementById("btn-regen-all").addEventListener("click", () => runGeneration("all"));
+
+    document.getElementById("btn-copy-title").addEventListener("click", async () => {
+      await navigator.clipboard?.writeText(titleInput.value);
+      showToast("Title copied to clipboard.", "success");
+    });
+
+    document.getElementById("btn-copy-kw").addEventListener("click", async () => {
+      await navigator.clipboard?.writeText(formatMetadataForClipboard(titleInput.value, currentKeywords));
+      showToast("Keywords copied to clipboard.", "success");
+    });
+
+    saveBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      await addHistoryRecord({
+        userId: session.userId,
+        filename: selectedFile.name,
+        title: titleInput.value,
+        keywords: currentKeywords,
+        thumbDataUrl: previewUrl
+      });
+      showToast("Saved metadata record to Generation History.", "success");
+    });
+
+    renderEditor();
+  }
+</script>
+</body>
+</html>

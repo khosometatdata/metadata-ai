@@ -6,14 +6,18 @@
   import { applyTheme, renderSecurityBanner, renderCustomerSidebar, bindShellEvents } from "./assets/js/dashboard.js";
   import { escapeHtml, formatDate } from "./assets/js/utils.js";
 
-  const session=requireAuth();
-  if(session){
-    applyTheme(session.userId);
+  async function initDashboard() {
+    const session=requireAuth();
+    if(!session) return;
+
+    await applyTheme(session.userId);
+
     const [sub,usage,history]=await Promise.all([
       getUserSubscription(),
       getUserUsage(),
       getUserHistory()
     ]);
+
     const remaining=Math.max(0,Number(sub.dailyLimit||0)-usage.todayCount);
     const pct=sub.dailyLimit>0?Math.min(100,Math.round(usage.todayCount/sub.dailyLimit*100)):0;
     document.getElementById("app").innerHTML=`
@@ -50,4 +54,8 @@
       </div>`;
     bindShellEvents(session.userId,false);
   }
+
+  initDashboard().catch(error => {
+    console.error(error);
+  });
 </script></body></html>

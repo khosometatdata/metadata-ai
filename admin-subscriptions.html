@@ -1,9 +1,45 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Subscriptions — MetaForge AI</title><link rel="stylesheet" href="assets/css/style.css"><link rel="stylesheet" href="assets/css/dashboard.css"><link rel="stylesheet" href="assets/css/admin.css"><link rel="stylesheet" href="assets/css/responsive.css"></head><body><div id="app"></div><script type="module">
-import{requireAdminAuth}from"./assets/js/admin-auth.js";import{supabase}from"./supabase-client.js";import{assignManualSubscription,revokeUserSubscription}from"./assets/js/admin.js";import{renderSecurityBanner,renderAdminSidebar,bindShellEvents}from"./assets/js/dashboard.js";import{escapeHtml,showToast}from"./assets/js/utils.js";
+import { requireAdminAuth } from "./assets/js/admin-auth.js";
+import { supabase } from "./supabase-client.js";
+import { revokeUserSubscription } from "./assets/js/admin.js";
+import { renderSecurityBanner, renderAdminSidebar, bindShellEvents } from "./assets/js/dashboard.js";
+import { escapeHtml, showToast } from "./assets/js/utils.js";
 
-async function initPage(){
-  const s=requireAdminAuth();if(s){const{data,error}=await supabase.from("subscriptions").select("*,plans(name),profiles(email,full_name)").order("created_at",{ascending:false});if(error)throw error;document.getElementById("app").innerHTML=`${renderSecurityBanner()}<div class="app-shell">${renderAdminSidebar("subscriptions")}<main class="main-content"><div class="topbar"><h1>Subscriptions</h1></div><div class="card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Customer</th><th>Plan</th><th>Status</th><th>Start</th><th>Action</th></tr></thead><tbody>${data.map(x=>`<tr><td>${escapeHtml(x.profiles?.email||x.user_id)}</td><td>${escapeHtml(x.plans?.name||x.plan_id)}</td><td>${escapeHtml(x.status)}</td><td>${new Date(x.start_date).toLocaleDateString()}</td><td><button class="btn btn-danger btn-sm revoke" data-id="${x.user_id}">Cancel Active</button></td></tr>`).join("")}</tbody></table></div></div></main></div>`;bindShellEvents(s.userId,true);document.querySelectorAll(".revoke").forEach(b=>b.onclick=async()=>{try{await revokeUserSubscription(b.dataset.id);showToast("Subscription cancelled.","success");location.reload()}catch(e){showToast(e.message,"error")}})}
+async function initPage() {
+  const s = requireAdminAuth();
+  if (!s) return;
+
+  const [{ data: subscriptions, error: subError }, { data: plans, error: planError }, { data: profiles, error: profileError }] = await Promise.all([
+    supabase.from("subscriptions").select("*").order("created_at", { ascending: false }),
+    supabase.from("plans").select("id,name"),
+    supabase.from("profiles").select("id,email,full_name")
+  ]);
+  if (subError) throw subError;
+  if (planError) throw planError;
+  if (profileError) throw profileError;
+
+  const planMap = Object.fromEntries((plans || []).map(p => [p.id, p]));
+  const profileMap = Object.fromEntries((profiles || []).map(p => [p.id, p]));
+
+  document.getElementById("app").innerHTML = `
+    ${renderSecurityBanner()}
+    <div class="app-shell">${renderAdminSidebar("subscriptions")}
+      <main class="main-content"><div class="topbar"><h1>Subscriptions</h1></div>
+        <div class="card"><div class="table-wrap"><table class="data-table">
+          <thead><tr><th>Customer</th><th>Plan</th><th>Status</th><th>Start</th><th>Action</th></tr></thead>
+          <tbody>${(subscriptions || []).map(x => {
+            const profile = profileMap[x.user_id];
+            const plan = planMap[x.plan_id];
+            return `<tr><td>${escapeHtml(profile?.email || profile?.full_name || x.user_id)}</td><td>${escapeHtml(plan?.name || x.plan_id)}</td><td>${escapeHtml(x.status)}</td><td>${new Date(x.start_date).toLocaleDateString()}</td><td>${x.status === "active" ? `<button class="btn btn-danger btn-sm revoke" data-id="${x.user_id}">Cancel Active</button>` : "—"}</td></tr>`;
+          }).join("")}</tbody>
+        </table></div></div>
+      </main>
+    </div>`;
+  bindShellEvents(s.userId, true);
+  document.querySelectorAll(".revoke").forEach(b => b.onclick = async () => {
+    try { await revokeUserSubscription(b.dataset.id); showToast("Subscription cancelled.", "success"); location.reload(); }
+    catch (e) { showToast(e.message, "error"); }
+  });
 }
-
-initPage().catch(error=>console.error(error));
+initPage().catch(error => { console.error(error); showToast(error.message || "Failed to load subscriptions.", "error"); });
 </script></body></html>

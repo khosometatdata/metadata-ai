@@ -170,7 +170,7 @@ begin
   perform cron.schedule(
     'metaforge-expire-subscriptions',
     '*/15 * * * *',
-    $$select public.expire_metaforge_subscriptions();$$
+    $job$select public.expire_metaforge_subscriptions();$job$
   );
 end
 $$;

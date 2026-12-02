@@ -13,5 +13,5 @@
   bindShellEvents(null,false);
   const pwInput=document.getElementById("password"),toggleBtn=document.getElementById("toggle-pw");
   toggleBtn.addEventListener("click",()=>{const isPw=pwInput.type==="password";pwInput.type=isPw?"text":"password";toggleBtn.textContent=isPw?"Hide":"Show";});
-  document.getElementById("login-form").addEventListener("submit",(e)=>{e.preventDefault();const res=loginUser({email:document.getElementById("email").value,password:pwInput.value});if(!res.ok){showToast(res.error,"error");return;}showToast("Signed in to demo workspace.","success");window.location.href="dashboard.html";});
+  document.getElementById("login-form").addEventListener("submit",async(e)=>{e.preventDefault();const res=await loginUser({email:document.getElementById("email").value,password:pwInput.value});if(!res.ok){showToast(res.error,"error");return;}showToast("Signed in successfully.","success");window.location.href="dashboard.html";});
 </script></body></html>

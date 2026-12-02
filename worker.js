@@ -5,45 +5,125 @@ const supabaseFetch=async(env,path,auth,options={})=>{
   return fetch(env.SUPABASE_URL+path,{...options,headers})
 }
 
-const verifySession=async(env,auth)=>{
-  if(!auth.toLowerCase().startsWith('bearer ')) return false
+const getAuthUser=async(env,auth)=>{
+  if(!auth.toLowerCase().startsWith('bearer ')) return null
   const response=await fetch(env.SUPABASE_URL+'/auth/v1/user',{headers:{authorization:auth,apikey:env.SUPABASE_ANON_KEY}})
+  if(!response.ok) return null
+  return response.json().catch(()=>null)
+}
+
+const toBase64=(bytes)=>{
+  let binary=''
+  const chunk=0x8000
+  for(let i=0;i<bytes.length;i+=chunk) binary+=String.fromCharCode(...bytes.subarray(i,i+chunk))
+  return btoa(binary)
+}
+
+const fromBase64=(value)=>{
+  const binary=atob(value)
+  const bytes=new Uint8Array(binary.length)
+  for(let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i)
+  return bytes
+}
+
+const getEncryptionKey=async(env)=>{
+  if(!env.GEMINI_KEY_ENCRYPTION_SECRET) throw new Error('Gemini key encryption is not configured')
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(env.GEMINI_KEY_ENCRYPTION_SECRET))
+  return crypto.subtle.importKey('raw',digest,{name:'AES-GCM'},false,['encrypt','decrypt'])
+}
+
+const encryptApiKey=async(env,value)=>{
+  const key=await getEncryptionKey(env)
+  const iv=crypto.getRandomValues(new Uint8Array(12))
+  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(value))
+  return 'v1.'+toBase64(iv)+'.'+toBase64(new Uint8Array(ciphertext))
+}
+
+const decryptApiKey=async(env,value)=>{
+  const parts=String(value||'').split('.')
+  if(parts.length!==3||parts[0]!=='v1') throw new Error('Stored Gemini key format is invalid')
+  const key=await getEncryptionKey(env)
+  const plaintext=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromBase64(parts[1])},key,fromBase64(parts[2]))
+  return new TextDecoder().decode(plaintext)
+}
+
+const fetchStoredApiKey=async(env,auth,userId)=>{
+  const response=await supabaseFetch(env,'/rest/v1/user_gemini_keys?select=encrypted_key&user_id=eq.'+encodeURIComponent(userId)+'&limit=1',auth)
+  if(!response.ok) throw new Error('Could not load saved Gemini API key')
+  const rows=await response.json()
+  if(!rows?.length) return ''
+  return decryptApiKey(env,rows[0].encrypted_key)
+}
+
+const saveEncryptedApiKey=async(env,auth,userId,apiKey)=>{
+  const encryptedKey=await encryptApiKey(env,apiKey)
+  const response=await supabaseFetch(env,'/rest/v1/user_gemini_keys?on_conflict=user_id',auth,{method:'POST',headers:{prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:userId,encrypted_key:encryptedKey,updated_at:new Date().toISOString()})})
+  if(!response.ok){const detail=await response.text();throw new Error('Could not save Gemini API key: '+detail.slice(0,300))}
+}
+
+const clearStoredApiKey=async(env,auth,userId)=>{
+  const response=await supabaseFetch(env,'/rest/v1/user_gemini_keys?user_id=eq.'+encodeURIComponent(userId),auth,{method:'DELETE'})
+  if(!response.ok) throw new Error('Could not remove saved Gemini API key')
+}
+
+const validateGeminiKey=async(apiKey)=>{
+  const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models?key='+encodeURIComponent(apiKey))
   return response.ok
 }
 
 export default {
   async fetch(request, env) {
-    if (request.method === 'OPTIONS') return json({},204)
+    if(request.method==='OPTIONS') return json({},204)
     const url=new URL(request.url)
 
-    if (url.pathname === '/api/health') {
-      return json({ok:true,geminiConfigured:Boolean(env.GEMINI_API_KEY),supabaseConfigured:Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY)})
+    if(url.pathname==='/api/health'){
+      return json({ok:true,geminiConfigured:Boolean(env.GEMINI_API_KEY),supabaseConfigured:Boolean(env.SUPABASE_URL&&env.SUPABASE_ANON_KEY),keyEncryptionConfigured:Boolean(env.GEMINI_KEY_ENCRYPTION_SECRET)})
     }
 
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
-    if (!['/api/generate','/api/validate-key'].includes(url.pathname)) return json({error:'Not found'},404)
-    if (request.method !== 'POST') return json({error:'Method not allowed'},405)
-    if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return json({error:'Supabase service is not configured'},503)
+    if(!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
+    const allowedPaths=['/api/generate','/api/validate-key','/api/save-key','/api/get-key','/api/clear-key']
+    if(!allowedPaths.includes(url.pathname)) return json({error:'Not found'},404)
+    if(request.method!=='POST') return json({error:'Method not allowed'},405)
+    if(!env.SUPABASE_URL||!env.SUPABASE_ANON_KEY) return json({error:'Supabase service is not configured'},503)
 
-    const auth=request.headers.get('authorization') || ''
-    if (!(await verifySession(env,auth))) return json({error:'Invalid or expired session'},401)
+    const auth=request.headers.get('authorization')||''
+    const user=await getAuthUser(env,auth)
+    if(!user?.id) return json({error:'Invalid or expired session'},401)
 
-    const body=await request.json().catch(()=>null)
-    if (!body) return json({error:'Invalid request body'},400)
+    if(!env.GEMINI_KEY_ENCRYPTION_SECRET&&['/api/save-key','/api/get-key','/api/clear-key','/api/generate'].includes(url.pathname)){
+      return json({error:'Gemini key encryption is not configured'},503)
+    }
 
-    const apiKey=typeof body.apiKey==='string' ? body.apiKey.trim() : ''
-    if (!apiKey) return json({error:'Gemini API key is required'},400)
+    const body=await request.json().catch(()=>({}))
 
-    if (url.pathname === '/api/validate-key') {
-      const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models?key='+encodeURIComponent(apiKey))
-      if (!response.ok) return json({ok:false,error:'Invalid Gemini API key'},400)
+    if(url.pathname==='/api/get-key'){
+      const apiKey=await fetchStoredApiKey(env,auth,user.id)
+      return json({ok:true,configured:Boolean(apiKey),model:'gemini-3.1-flash-lite'})
+    }
+
+    if(url.pathname==='/api/clear-key'){
+      await clearStoredApiKey(env,auth,user.id)
+      return json({ok:true})
+    }
+
+    if(url.pathname==='/api/validate-key'||url.pathname==='/api/save-key'){
+      const apiKey=typeof body.apiKey==='string'?body.apiKey.trim():''
+      if(!apiKey) return json({ok:false,error:'Gemini API key is required'},400)
+      if(!(await validateGeminiKey(apiKey))) return json({ok:false,error:'Invalid Gemini API key'},400)
+      if(url.pathname==='/api/save-key'){
+        await saveEncryptedApiKey(env,auth,user.id,apiKey)
+        return json({ok:true,model:'gemini-3.1-flash-lite'})
+      }
       return json({ok:true,model:'gemini-3.1-flash-lite'})
     }
 
-    if (!body.imageBase64 || !body.mimeType) return json({error:'imageBase64 and mimeType are required'},400)
+    const apiKey=await fetchStoredApiKey(env,auth,user.id)
+    if(!apiKey) return json({error:'Please add your Gemini API key in API Keys before generating metadata.'},400)
+
+    if(!body.imageBase64||!body.mimeType) return json({error:'imageBase64 and mimeType are required'},400)
     const allowedMimeTypes=['image/jpeg','image/png','image/webp','image/gif']
-    if (!allowedMimeTypes.includes(body.mimeType)) return json({error:'Unsupported image type'},400)
-    if (typeof body.imageBase64 !== 'string' || body.imageBase64.length > 12_000_000) return json({error:'Image is too large'},400)
+    if(!allowedMimeTypes.includes(body.mimeType)) return json({error:'Unsupported image type'},400)
+    if(typeof body.imageBase64!=='string'||body.imageBase64.length>12_000_000) return json({error:'Image is too large'},400)
 
     const keywordCount=Math.min(Math.max(Number(body.keywordCount)||25,5),100)
     const quotaResponse=await supabaseFetch(env,'/rest/v1/rpc/consume_generation_quota',auth,{method:'POST',body:JSON.stringify({p_count:1})})
@@ -52,7 +132,7 @@ export default {
     const quota=JSON.parse(quotaText)
     if(!quota.allowed) return json({error:'Daily generation limit reached',used:quota.used,limit:quota.limit,remaining:quota.remaining},429)
 
-    const prompt='Analyze this stock image and return JSON only. Generate a concise commercial stock-image title and exactly '+keywordCount+' relevant single-word or short-phrase keywords. Avoid brands, copyrighted characters, unsupported claims, duplicates, and keyword stuffing. Return: {"title":"...","keywords":["..."]}.'
+    const prompt='Analyze this stock image and return JSON only. Generate a concise commercial stock-image title and exactly '+keywordCount+' relevant single-word or short-phrase keywords. Avoid brands, copyrighted characters, unsupported claims, duplicates, and keyword stuffing. Return: {\"title\":\"...\",\"keywords\":[\"...\"]}.'
     const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key='+encodeURIComponent(apiKey),{
       method:'POST',
       headers:{'content-type':'application/json'},
@@ -64,7 +144,7 @@ export default {
     if(!text)return json({error:'Gemini returned no metadata'},502)
     try{
       const parsed=JSON.parse(text)
-      if(!parsed.title || !Array.isArray(parsed.keywords)) throw new Error('Invalid metadata')
+      if(!parsed.title||!Array.isArray(parsed.keywords)) throw new Error('Invalid metadata')
       const keywords=parsed.keywords.map(String).slice(0,keywordCount)
       if(!keywords.length) throw new Error('No keywords')
       return json({title:String(parsed.title),keywords,remaining:quota.remaining,model:'gemini-3.1-flash-lite'})

@@ -1,24 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Customers — MetaForge AI</title>
+<link rel="stylesheet" href="assets/css/style.css"><link rel="stylesheet" href="assets/css/dashboard.css"><link rel="stylesheet" href="assets/css/admin.css"><link rel="stylesheet" href="assets/css/responsive.css">
+</head>
+<body>
+<div id="app"></div>
 <script type="module">
 import { requireAdminAuth } from "./assets/js/admin-auth.js";
 import { setUserAccountStatus } from "./assets/js/admin.js";
 import { supabase } from "./supabase-client.js";
-import {
-  renderSecurityBanner,
-  renderAdminSidebar,
-  bindShellEvents
-} from "./assets/js/dashboard.js";
+import { renderSecurityBanner, renderAdminSidebar, bindShellEvents } from "./assets/js/dashboard.js";
 import { escapeHtml, showToast } from "./assets/js/utils.js";
 
 async function initAdminUsers() {
   const s = requireAdminAuth();
-
   if (!s) return;
-
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .order("created_at", { ascending: false });
-
+  const { data, error } = await supabase.from("profiles").select("*").order("created_at", { ascending: false });
   if (error) throw error;
 
   document.getElementById("app").innerHTML = `
@@ -26,94 +25,41 @@ async function initAdminUsers() {
     <div class="app-shell">
       ${renderAdminSidebar("users")}
       <main class="main-content">
-        <div class="topbar">
-          <div>
-            <h1>Customers</h1>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                ${(data || []).map(u => `
-                  <tr>
-                    <td>${escapeHtml(u.full_name || "")}</td>
-                    <td>${escapeHtml(u.email || "")}</td>
-                    <td>${escapeHtml(u.role)}</td>
-                    <td>
-                      <span class="badge ${
-                        u.status === "active"
-                          ? "badge-success"
-                          : "badge-danger"
-                      }">
-                        ${escapeHtml(u.status)}
-                      </span>
-                    </td>
-                    <td>
-                      ${
-                        u.role === "customer"
-                          ? `
-                            <button
-                              class="btn btn-secondary btn-sm act"
-                              data-id="${u.id}"
-                              data-status="${
-                                u.status === "active"
-                                  ? "suspended"
-                                  : "active"
-                              }"
-                            >
-                              ${
-                                u.status === "active"
-                                  ? "Suspend"
-                                  : "Activate"
-                              }
-                            </button>
-                          `
-                          : ""
-                      }
-                    </td>
-                  </tr>
-                `).join("")}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <div class="topbar"><div><h1>Customers</h1></div></div>
+        <div class="card"><div class="table-wrap"><table class="data-table">
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${(data || []).map(u => `
+              <tr>
+                <td>${escapeHtml(u.full_name || "")}</td>
+                <td>${escapeHtml(u.email || "")}</td>
+                <td>${escapeHtml(u.role || "")}</td>
+                <td><span class="badge ${u.status === "active" ? "badge-success" : "badge-danger"}">${escapeHtml(u.status || "")}</span></td>
+                <td>${u.role === "customer" ? `
+                  <button class="btn btn-secondary btn-sm act" data-id="${u.id}" data-status="${u.status === "active" ? "suspended" : "active"}">
+                    ${u.status === "active" ? "Suspend" : "Activate"}
+                  </button>` : ""}
+                </td>
+              </tr>`).join("")}
+          </tbody>
+        </table></div></div>
       </main>
-    </div>
-  `;
-
+    </div>`;
   bindShellEvents(s.userId, true);
-
   document.querySelectorAll(".act").forEach(button => {
     button.onclick = async () => {
       try {
-        await setUserAccountStatus(
-          button.dataset.id,
-          button.dataset.status
-        );
-
+        await setUserAccountStatus(button.dataset.id, button.dataset.status);
         showToast("Customer status updated.", "success");
         location.reload();
-      } catch (e) {
-        showToast(e.message, "error");
-      }
+      } catch (e) { showToast(e.message, "error"); }
     };
   });
 }
-
 initAdminUsers().catch(error => {
   console.error(error);
   showToast(error.message || "Failed to load customers.", "error");
 });
 </script>
+</body>
+</html>

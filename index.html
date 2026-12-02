@@ -3,11 +3,68 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="MetaForge AI — AI-powered metadata generation for stock images." />
-  <title>MetaForge AI</title>
+  <title>MetaForge AI — Create Freepik-Ready Metadata with AI</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/dashboard.css" />
+  <link rel="stylesheet" href="assets/css/admin.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css" />
 </head>
 <body>
-  <div id="root"></div>
-  <script type="module" src="/main.js"></script>
+<div id="app"></div>
+<script type="module">
+  import { storage } from "./assets/js/storage.js";
+  import { getAllPlans } from "./assets/js/subscriptions.js";
+  import { applyTheme, renderSecurityBanner, renderPublicNavbar, bindShellEvents } from "./assets/js/dashboard.js";
+  import { getActiveSession } from "./assets/js/auth.js";
+  import { escapeHtml } from "./assets/js/utils.js";
+
+  const session = getActiveSession();
+  applyTheme(session?.userId || null);
+  const brand = storage.getBrandName();
+  const plans = getAllPlans();
+
+  document.getElementById("app").innerHTML = `
+    ${renderSecurityBanner()}
+    ${renderPublicNavbar("index")}
+    <main>
+      <section class="hero">
+        <div class="container">
+          <span class="badge badge-accent">Gemini Vision Powered • Max 100-Char Title • Up to 50 Keywords</span>
+          <h1>Create Freepik-Ready Metadata with AI</h1>
+          <p class="lead">Upload a single asset or an entire batch and generate natural, high-converting titles and clean, deduplicated search keywords tailored to what is actually visible in each image.</p>
+          <div class="hero-cta">
+            <a href="register.html" class="btn btn-primary btn-lg">Start Free</a>
+            <a href="pricing.html" class="btn btn-secondary btn-lg">View Pricing</a>
+          </div>
+          <div class="card" style="margin-top:44px;text-align:left;box-shadow:var(--shadow-lg);">
+            <div class="card-header">
+              <div><h2 class="card-title">Workspace Preview — Single & Batch Metadata Pipeline</h2><p class="card-subtitle">Enforces 100-character title ceiling, 1–50 unique keywords, and per-image analysis</p></div>
+              <span class="badge badge-success">Live Gemini Schema</span>
+            </div>
+            <div class="grid-2">
+              <div style="background:var(--bg-subtle);padding:16px;border-radius:var(--radius-md);">
+                <div style="font-size:.78rem;color:var(--text-muted);font-weight:600;">GENERATED FREEPIK TITLE (76 / 100 CHARS)</div>
+                <div style="font-weight:700;margin:6px 0 12px;">Minimalist Home Office Desk With Laptop and Warm Morning Light</div>
+                <div style="font-size:.78rem;color:var(--text-muted);font-weight:600;margin-bottom:6px;">SAMPLE DEDUPLICATED KEYWORDS</div>
+                <div class="keyword-box"><span class="chip">home office</span><span class="chip">minimalist desk</span><span class="chip">remote work</span><span class="chip">laptop workspace</span><span class="chip">morning sunlight</span></div>
+              </div>
+              <div style="background:var(--bg-subtle);padding:16px;border-radius:var(--radius-md);display:flex;flex-direction:column;justify-content:space-between;">
+                <div><div style="font-size:.78rem;color:var(--text-muted);font-weight:600;">BATCH CONCURRENCY & EXPORT</div><p style="margin:6px 0 12px;font-size:.9rem;color:var(--text-secondary);">Process multiple images independently with controlled concurrency, pause/resume, retry failed items, and export directly to CSV (<code>filename,title,keywords</code>) or TXT.</p></div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;"><a href="generator.html" class="btn btn-primary btn-sm">Open Generator</a><a href="batch-upload.html" class="btn btn-secondary btn-sm">Open Batch Upload</a></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="how-it-works" class="section"><div class="container"><div class="section-header"><span class="badge badge-accent">Workflow</span><h2>How ${escapeHtml(brand)} Works</h2><p>Built for stock photographers, illustrators, and AI asset contributors publishing to Freepik.</p></div><div class="grid-3"><div class="card"><span class="badge badge-neutral">Step 01</span><h3 style="margin:10px 0 6px;">Connect Gemini Key</h3><p style="margin:0;color:var(--text-secondary);font-size:.9rem;">Add your Primary and optional Secondary Google Gemini API keys in API Keys with automatic fallback on quota or key errors.</p></div><div class="card"><span class="badge badge-neutral">Step 02</span><h3 style="margin:10px 0 6px;">Upload & Analyze Visuals</h3><p style="margin:0;color:var(--text-secondary);font-size:.9rem;">Drop JPG, JPEG, PNG, or WEBP assets. Each image is analyzed individually so every file receives unique, accurate metadata.</p></div><div class="card"><span class="badge badge-neutral">Step 03</span><h3 style="margin:10px 0 6px;">Refine, Save & Export</h3><p style="margin:0;color:var(--text-secondary);font-size:.9rem;">Edit titles up to 100 characters, add or remove keyword chips up to 50, save to history, and download CSV or TXT files.</p></div></div></div></section>
+      <section class="section" style="background:var(--bg-surface);border-top:1px solid var(--border-color);border-bottom:1px solid var(--border-color);"><div class="container"><div class="section-header"><span class="badge badge-accent">Batch Engine</span><h2>Built for Multi-Asset Batch Uploads</h2><p>Each image gets its own title and keyword set—never shared or recycled across a batch.</p></div><div class="grid-2"><div class="card"><h3 style="margin-top:0;">Independent Per-Image Processing</h3><p style="color:var(--text-secondary);font-size:.9rem;">Tracks Waiting, Processing, Completed, and Failed states per asset. One failed image never aborts the rest of your queue, and you can retry only failed items without double-counting completed ones.</p></div><div class="card"><h3 style="margin-top:0;">Stock-Ready CSV & TXT Exports</h3><p style="color:var(--text-secondary);font-size:.9rem;">Export all batch results cleanly with each row mapped to its exact filename, title, and comma-separated keywords, or copy individual titles and keyword lists in one click.</p></div></div></div></section>
+      <section class="section"><div class="container"><div class="section-header"><span class="badge badge-accent">Plans</span><h2>Transparent Usage Tiers</h2><p>Daily generation credits and batch size limits are enforced directly in the app.</p></div><div class="grid-3">${["free","pro","premium"].map(pid=>{const p=plans[pid];if(!p)return "";return `<div class="card pricing-card ${pid==="pro"?"featured":""}"><div><span class="badge ${pid==="pro"?"badge-accent":"badge-neutral"}">${escapeHtml(p.planName)}</span><div class="price-tag">$${p.priceMonthly}<span>/mo</span></div><ul class="feature-list">${(p.features||[]).map(f=>`<li>• ${escapeHtml(f)}</li>`).join("")}</ul></div><a href="register.html" class="btn ${pid==="pro"?"btn-primary":"btn-secondary"}">Choose ${escapeHtml(p.planName)}</a></div>`}).join("")}</div></div></section>
+      <section id="faq" class="section"><div class="container" style="max-width:820px;"><div class="section-header"><span class="badge badge-accent">FAQ</span><h2>Frequently Asked Questions</h2></div><div style="display:grid;gap:12px;"><div class="card"><h3 style="margin:0 0 6px;font-size:1rem;">Are API keys and passwords stored on a remote server in this version?</h3><p style="margin:0;color:var(--text-secondary);font-size:.9rem;">No. This MVP uses LocalStorage (and IndexedDB for local image thumbnails) in your browser. Anyone with access to your browser profile can inspect LocalStorage, so treat this as a client-side MVP ready for backend migration.</p></div><div class="card"><h3 style="margin:0 0 6px;font-size:1rem;">How are title length and keyword limits enforced?</h3><p style="margin:0;color:var(--text-secondary);font-size:.9rem;">Titles are capped at 100 characters with a live counter, and keywords are normalized, deduplicated, and capped at 50 per image (minimum 1).</p></div><div class="card"><h3 style="margin:0 0 6px;font-size:1rem;">Does batch retry charge credits for already completed images?</h3><p style="margin:0;color:var(--text-secondary);font-size:.9rem;">No. Only newly generated metadata counts toward daily credits; retrying failed items only processes failed images.</p></div></div></div></section>
+    </main>
+    <footer class="footer"><div class="container" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;"><div><strong id="mf-footer-brand">MetaForge AI</strong> — Freepik Contributor Metadata Studio (LocalStorage MVP).</div><div style="display:flex;gap:18px;"><a href="index.html">Home</a><a href="pricing.html">Pricing</a><a href="dashboard.html">Dashboard</a></div></div></footer>
+  `;
+  document.getElementById("mf-footer-brand").textContent = brand;
+  bindShellEvents(session?.userId || null, false);
+</script>
 </body>
 </html>

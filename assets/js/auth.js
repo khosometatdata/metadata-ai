@@ -1,4 +1,4 @@
-import { supabase, getSession, getUserProfile, signUp, signIn, signOut } from "../../../supabase-client.js";
+import { supabase, getSession, getUserProfile, signUp, signIn, signOut } from "../../supabase-client.js";
 import { isValidEmail, validatePasswordStrength } from "./utils.js";
 
 let cachedSession = null;
@@ -6,9 +6,7 @@ let cachedProfile = null;
 
 const initial = await getSession().catch(() => null);
 cachedSession = initial;
-if (initial) {
-  cachedProfile = await getUserProfile().catch(() => null);
-}
+if (initial) cachedProfile = await getUserProfile().catch(() => null);
 
 supabase.auth.onAuthStateChange((_event, session) => {
   cachedSession = session;
@@ -86,7 +84,7 @@ export async function updateProfileName(userId, newName) {
   if (clean.length < 2) return {ok:false,error:"Name must be at least 2 characters."};
   if (getActiveSession()?.userId !== userId) return {ok:false,error:"You are not allowed to update this profile."};
   try {
-    const { error } = await supabase.from("profiles").update({full_name:clean,updated_at:new Date().toISOString()}).eq("id",userId);
+    const {error} = await supabase.from("profiles").update({full_name:clean,updated_at:new Date().toISOString()}).eq("id",userId);
     if (error) throw error;
     cachedProfile = {...cachedProfile,full_name:clean};
     return {ok:true};
@@ -99,7 +97,7 @@ export async function updateDemoPassword(_userId, currentPassword, newPassword) 
   const pwErr = validatePasswordStrength(newPassword);
   if (pwErr) return {ok:false,error:pwErr};
   try {
-    const {error:verifyError} = await signIn({email:getActiveSession()?.email || "",password:currentPassword});
+    const {error:verifyError} = await supabase.auth.signInWithPassword({email:getActiveSession()?.email || "",password:currentPassword});
     if (verifyError) return {ok:false,error:"Current password does not match."};
     const {error} = await supabase.auth.updateUser({password:newPassword});
     if (error) throw error;

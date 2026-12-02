@@ -12,6 +12,7 @@
 <body>
 <div id="app"></div>
 <script type="module">
+
   import { requireAuth } from "./assets/js/auth.js";
   import { applyTheme, renderSecurityBanner, renderCustomerSidebar, bindShellEvents } from "./assets/js/dashboard.js";
   import { validateImageFile } from "./assets/js/metadata.js";
@@ -22,230 +23,236 @@
   import { APP_CONFIG } from "./assets/js/config.js";
   import { csvEscape, downloadFile, formatBytes, generateId, sanitizeTitle, showToast, escapeHtml } from "./assets/js/utils.js";
 
-  const session = requireAuth();
-  if (session) {
-    applyTheme(session.userId);
-    const [sub, userSettings] = await Promise.all([getUserSubscription(), getUserPreferences()]);
-    let batchItems = [];
 
-    const controller = new BatchController({
-      language: userSettings?.language || APP_CONFIG.defaultLanguage,
-      keywordTarget: userSettings?.default_keyword_count || APP_CONFIG.defaultKeywordTarget,
-      onItemUpdate: async (item, meta = {}) => {
-        if (meta.newlyCompleted && item.status === "Completed") {
-          recordGenerationUsage(1);
-          await addHistoryRecord({
-            userId: session.userId,
-            filename: item.file.name,
-            title: item.title,
-            keywords: item.keywords,
-            thumbDataUrl: item.thumbUrl
-          });
-        }
-        renderBatchList();
-      },
-      onProgress: ({ total, completed, failed, remaining, pct }) => {
-        document.getElementById("prog-bar").style.width = `${pct}%`;
-        document.getElementById("prog-text").textContent = `${pct}% (${completed} completed, ${failed} failed, ${remaining} remaining of ${total})`;
-      },
-      onComplete: () => {
-        recordGenerationUsage(0, true);
-        showToast("Batch run finished.", "info");
-      },
-      onQuotaExceeded: (reason) => {
-        showToast(reason, "error");
-      }
-    });
-
-    document.getElementById("app").innerHTML = `
-      ${renderSecurityBanner()}
-      <div class="app-shell">
-        ${renderCustomerSidebar("batch", session)}
-        <main class="main-content">
-          <div class="topbar">
-            <div>
-              <button id="mf-mobile-menu" class="btn btn-secondary btn-sm mobile-menu-btn" type="button">Menu</button>
-              <h1>Batch Image Upload</h1>
-              <div style="font-size:0.86rem;color:var(--text-muted);">Plan batch cap: <strong>${sub.batchLimit}</strong> images per batch • Independent AI metadata per image</div>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button id="btn-gen-all" class="btn btn-primary btn-sm" type="button">Generate All</button>
-              <button id="btn-pause" class="btn btn-secondary btn-sm" type="button">Pause</button>
-              <button id="btn-resume" class="btn btn-secondary btn-sm" type="button">Resume</button>
-              <button id="btn-retry-failed" class="btn btn-secondary btn-sm" type="button">Retry Failed</button>
-              <button id="btn-clear-batch" class="btn btn-ghost btn-sm" type="button" style="color:var(--danger);">Clear Batch</button>
-            </div>
-          </div>
-
-          <div class="card" style="margin-bottom:18px;">
-            <div id="batch-dropzone" class="dropzone" tabindex="0">
-              <div style="font-weight:600;">Drop multiple images here or click to select (up to ${sub.batchLimit} in your ${escapeHtml(sub.planName)} plan)</div>
-              <div style="font-size:0.82rem;color:var(--text-muted);margin-top:4px;">JPG, JPEG, PNG, WEBP • Max ${APP_CONFIG.maxFileSizeMB} MB each</div>
-              <input id="batch-input" type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden />
-            </div>
-            <div style="margin-top:14px;">
-              <div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:4px;">
-                <span>Batch Progress</span>
-                <span id="prog-text">0% (0 completed, 0 failed, 0 remaining of 0)</span>
-              </div>
-              <div class="progress-track"><div id="prog-bar" class="progress-fill" style="width:0%;"></div></div>
-            </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
-              <button id="btn-export-csv" class="btn btn-secondary btn-sm" type="button">Export All CSV</button>
-              <button id="btn-export-txt" class="btn btn-secondary btn-sm" type="button">Export All TXT</button>
-              <button id="btn-copy-all" class="btn btn-ghost btn-sm" type="button">Copy All Titles & Keywords</button>
-            </div>
-          </div>
-
-          <div id="batch-list"></div>
-        </main>
-      </div>
-    `;
-    bindShellEvents(session.userId, false);
-
-    function addFiles(fileList) {
-      const incoming = Array.from(fileList || []);
-      for (const file of incoming) {
-        if (batchItems.length >= Number(sub.batchLimit || 3)) {
-          showToast(`Batch limit of ${sub.batchLimit} images reached for your ${sub.planName} plan.`, "warning");
-          break;
-        }
-        const check = validateImageFile(file);
-        if (!check.valid) {
-          showToast(check.error, "error");
-          continue;
-        }
-        const item = {
-          id: generateId("bitem"),
-          file,
-          thumbUrl: "",
-          status: "Waiting",
-          title: "",
-          keywords: [],
-          error: null
-        };
-        const reader = new FileReader();
-        reader.onload = () => {
-          item.thumbUrl = String(reader.result || "");
+async function initPage(){
+    const session = requireAuth();
+    if (session) {
+      applyTheme(session.userId);
+      const [sub, userSettings] = await Promise.all([getUserSubscription(), getUserPreferences()]);
+      let batchItems = [];
+  
+      const controller = new BatchController({
+        language: userSettings?.language || APP_CONFIG.defaultLanguage,
+        keywordTarget: userSettings?.default_keyword_count || APP_CONFIG.defaultKeywordTarget,
+        onItemUpdate: async (item, meta = {}) => {
+          if (meta.newlyCompleted && item.status === "Completed") {
+            recordGenerationUsage(1);
+            await addHistoryRecord({
+              userId: session.userId,
+              filename: item.file.name,
+              title: item.title,
+              keywords: item.keywords,
+              thumbDataUrl: item.thumbUrl
+            });
+          }
           renderBatchList();
-        };
-        reader.readAsDataURL(file);
-        batchItems.push(item);
-      }
-      controller.setItems(batchItems);
-      renderBatchList();
-    }
-
-    function renderBatchList() {
-      const container = document.getElementById("batch-list");
-      if (batchItems.length === 0) {
-        container.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted);">No images in batch yet.</div>`;
-        return;
-      }
-      container.innerHTML = batchItems.map((it) => {
-        const badgeCls =
-          it.status === "Completed" ? "badge-success" :
-          it.status === "Failed" ? "badge-danger" :
-          it.status === "Processing" ? "badge-accent" : "badge-neutral";
-        return `
-          <div class="batch-item-card" data-id="${it.id}">
-            <div class="batch-item-grid">
+        },
+        onProgress: ({ total, completed, failed, remaining, pct }) => {
+          document.getElementById("prog-bar").style.width = `${pct}%`;
+          document.getElementById("prog-text").textContent = `${pct}% (${completed} completed, ${failed} failed, ${remaining} remaining of ${total})`;
+        },
+        onComplete: () => {
+          recordGenerationUsage(0, true);
+          showToast("Batch run finished.", "info");
+        },
+        onQuotaExceeded: (reason) => {
+          showToast(reason, "error");
+        }
+      });
+  
+      document.getElementById("app").innerHTML = `
+        ${renderSecurityBanner()}
+        <div class="app-shell">
+          ${renderCustomerSidebar("batch", session)}
+          <main class="main-content">
+            <div class="topbar">
               <div>
-                <img src="${it.thumbUrl || ""}" alt="${escapeHtml(it.file.name)}" class="batch-thumb" />
-                <div style="font-size:0.76rem;color:var(--text-muted);margin-top:6px;word-break:break-all;">${escapeHtml(it.file.name)}</div>
-                <div style="font-size:0.74rem;color:var(--text-muted);">${formatBytes(it.file.size)}</div>
+                <button id="mf-mobile-menu" class="btn btn-secondary btn-sm mobile-menu-btn" type="button">Menu</button>
+                <h1>Batch Image Upload</h1>
+                <div style="font-size:0.86rem;color:var(--text-muted);">Plan batch cap: <strong>${sub.batchLimit}</strong> images per batch • Independent AI metadata per image</div>
               </div>
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-                  <span class="badge ${badgeCls}">${escapeHtml(it.status)}</span>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="btn btn-ghost btn-sm act-regen">Regenerate</button>
-                    <button type="button" class="btn btn-ghost btn-sm act-copy">Copy</button>
-                    <button type="button" class="btn btn-ghost btn-sm act-dl">Download TXT</button>
-                    <button type="button" class="btn btn-ghost btn-sm act-remove" style="color:var(--danger);">Remove</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="btn-gen-all" class="btn btn-primary btn-sm" type="button">Generate All</button>
+                <button id="btn-pause" class="btn btn-secondary btn-sm" type="button">Pause</button>
+                <button id="btn-resume" class="btn btn-secondary btn-sm" type="button">Resume</button>
+                <button id="btn-retry-failed" class="btn btn-secondary btn-sm" type="button">Retry Failed</button>
+                <button id="btn-clear-batch" class="btn btn-ghost btn-sm" type="button" style="color:var(--danger);">Clear Batch</button>
+              </div>
+            </div>
+  
+            <div class="card" style="margin-bottom:18px;">
+              <div id="batch-dropzone" class="dropzone" tabindex="0">
+                <div style="font-weight:600;">Drop multiple images here or click to select (up to ${sub.batchLimit} in your ${escapeHtml(sub.planName)} plan)</div>
+                <div style="font-size:0.82rem;color:var(--text-muted);margin-top:4px;">JPG, JPEG, PNG, WEBP • Max ${APP_CONFIG.maxFileSizeMB} MB each</div>
+                <input id="batch-input" type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden />
+              </div>
+              <div style="margin-top:14px;">
+                <div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:4px;">
+                  <span>Batch Progress</span>
+                  <span id="prog-text">0% (0 completed, 0 failed, 0 remaining of 0)</span>
+                </div>
+                <div class="progress-track"><div id="prog-bar" class="progress-fill" style="width:0%;"></div></div>
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+                <button id="btn-export-csv" class="btn btn-secondary btn-sm" type="button">Export All CSV</button>
+                <button id="btn-export-txt" class="btn btn-secondary btn-sm" type="button">Export All TXT</button>
+                <button id="btn-copy-all" class="btn btn-ghost btn-sm" type="button">Copy All Titles & Keywords</button>
+              </div>
+            </div>
+  
+            <div id="batch-list"></div>
+          </main>
+        </div>
+      `;
+      bindShellEvents(session.userId, false);
+  
+      function addFiles(fileList) {
+        const incoming = Array.from(fileList || []);
+        for (const file of incoming) {
+          if (batchItems.length >= Number(sub.batchLimit || 3)) {
+            showToast(`Batch limit of ${sub.batchLimit} images reached for your ${sub.planName} plan.`, "warning");
+            break;
+          }
+          const check = validateImageFile(file);
+          if (!check.valid) {
+            showToast(check.error, "error");
+            continue;
+          }
+          const item = {
+            id: generateId("bitem"),
+            file,
+            thumbUrl: "",
+            status: "Waiting",
+            title: "",
+            keywords: [],
+            error: null
+          };
+          const reader = new FileReader();
+          reader.onload = () => {
+            item.thumbUrl = String(reader.result || "");
+            renderBatchList();
+          };
+          reader.readAsDataURL(file);
+          batchItems.push(item);
+        }
+        controller.setItems(batchItems);
+        renderBatchList();
+      }
+  
+      function renderBatchList() {
+        const container = document.getElementById("batch-list");
+        if (batchItems.length === 0) {
+          container.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted);">No images in batch yet.</div>`;
+          return;
+        }
+        container.innerHTML = batchItems.map((it) => {
+          const badgeCls =
+            it.status === "Completed" ? "badge-success" :
+            it.status === "Failed" ? "badge-danger" :
+            it.status === "Processing" ? "badge-accent" : "badge-neutral";
+          return `
+            <div class="batch-item-card" data-id="${it.id}">
+              <div class="batch-item-grid">
+                <div>
+                  <img src="${it.thumbUrl || ""}" alt="${escapeHtml(it.file.name)}" class="batch-thumb" />
+                  <div style="font-size:0.76rem;color:var(--text-muted);margin-top:6px;word-break:break-all;">${escapeHtml(it.file.name)}</div>
+                  <div style="font-size:0.74rem;color:var(--text-muted);">${formatBytes(it.file.size)}</div>
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                    <span class="badge ${badgeCls}">${escapeHtml(it.status)}</span>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button type="button" class="btn btn-ghost btn-sm act-regen">Regenerate</button>
+                      <button type="button" class="btn btn-ghost btn-sm act-copy">Copy</button>
+                      <button type="button" class="btn btn-ghost btn-sm act-dl">Download TXT</button>
+                      <button type="button" class="btn btn-ghost btn-sm act-remove" style="color:var(--danger);">Remove</button>
+                    </div>
+                  </div>
+                  ${it.error ? `<div style="color:var(--danger);font-size:0.82rem;margin-bottom:8px;">${escapeHtml(it.error)}</div>` : ""}
+                  <div class="form-group" style="margin-bottom:8px;">
+                    <input type="text" class="form-control act-title" maxlength="100" value="${escapeHtml(it.title)}" placeholder="Title (${it.title.length}/100)" />
+                  </div>
+                  <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:8px;">
+                    Keywords (${it.keywords.length}/50): <code>${escapeHtml(it.keywords.join(", "))}</code>
                   </div>
                 </div>
-                ${it.error ? `<div style="color:var(--danger);font-size:0.82rem;margin-bottom:8px;">${escapeHtml(it.error)}</div>` : ""}
-                <div class="form-group" style="margin-bottom:8px;">
-                  <input type="text" class="form-control act-title" maxlength="100" value="${escapeHtml(it.title)}" placeholder="Title (${it.title.length}/100)" />
-                </div>
-                <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:8px;">
-                  Keywords (${it.keywords.length}/50): <code>${escapeHtml(it.keywords.join(", "))}</code>
-                </div>
               </div>
             </div>
-          </div>
-        `;
-      }).join("");
-
-      container.querySelectorAll(".batch-item-card").forEach((card) => {
-        const id = card.dataset.id;
-        const item = batchItems.find((x) => x.id === id);
-        if (!item) return;
-
-        card.querySelector(".act-title").addEventListener("input", (e) => {
-          item.title = sanitizeTitle(e.target.value, APP_CONFIG.maxTitleLength);
-          e.target.value = item.title;
+          `;
+        }).join("");
+  
+        container.querySelectorAll(".batch-item-card").forEach((card) => {
+          const id = card.dataset.id;
+          const item = batchItems.find((x) => x.id === id);
+          if (!item) return;
+  
+          card.querySelector(".act-title").addEventListener("input", (e) => {
+            item.title = sanitizeTitle(e.target.value, APP_CONFIG.maxTitleLength);
+            e.target.value = item.title;
+          });
+          card.querySelector(".act-regen").addEventListener("click", () => controller.regenerateSingle(id));
+          card.querySelector(".act-copy").addEventListener("click", async () => {
+            await navigator.clipboard?.writeText(`Title: ${item.title}\nKeywords: ${item.keywords.join(", ")}`);
+            showToast(`Copied metadata for ${item.file.name}`, "success");
+          });
+          card.querySelector(".act-dl").addEventListener("click", () => {
+            downloadFile(`${item.file.name.replace(/\.[^.]+$/, "")}-metadata.txt`, `Filename: ${item.file.name}\nTitle: ${item.title}\nKeywords: ${item.keywords.join(", ")}`);
+          });
+          card.querySelector(".act-remove").addEventListener("click", () => {
+            batchItems = batchItems.filter((x) => x.id !== id);
+            controller.setItems(batchItems);
+            renderBatchList();
+          });
         });
-        card.querySelector(".act-regen").addEventListener("click", () => controller.regenerateSingle(id));
-        card.querySelector(".act-copy").addEventListener("click", async () => {
-          await navigator.clipboard?.writeText(`Title: ${item.title}\nKeywords: ${item.keywords.join(", ")}`);
-          showToast(`Copied metadata for ${item.file.name}`, "success");
-        });
-        card.querySelector(".act-dl").addEventListener("click", () => {
-          downloadFile(`${item.file.name.replace(/\.[^.]+$/, "")}-metadata.txt`, `Filename: ${item.file.name}\nTitle: ${item.title}\nKeywords: ${item.keywords.join(", ")}`);
-        });
-        card.querySelector(".act-remove").addEventListener("click", () => {
-          batchItems = batchItems.filter((x) => x.id !== id);
-          controller.setItems(batchItems);
-          renderBatchList();
-        });
-      });
-    }
-
-    const dz = document.getElementById("batch-dropzone");
-    const fi = document.getElementById("batch-input");
-    dz.addEventListener("click", () => fi.click());
-    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
-    dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
-    dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dragover"); addFiles(e.dataTransfer?.files); });
-    fi.addEventListener("change", (e) => addFiles(e.target.files));
-
-    document.getElementById("btn-gen-all").addEventListener("click", () => controller.generateAll());
-    document.getElementById("btn-pause").addEventListener("click", () => { controller.pause(); showToast("Batch paused.", "info"); });
-    document.getElementById("btn-resume").addEventListener("click", () => { controller.resume(); showToast("Batch resumed.", "info"); });
-    document.getElementById("btn-retry-failed").addEventListener("click", () => controller.retryFailed());
-    document.getElementById("btn-clear-batch").addEventListener("click", () => {
-      batchItems = [];
-      controller.setItems([]);
-      renderBatchList();
-    });
-
-    document.getElementById("btn-export-csv").addEventListener("click", () => {
-      const rows = ["filename,title,keywords"];
-      for (const it of batchItems) {
-        rows.push(`${csvEscape(it.file.name)},${csvEscape(it.title)},${csvEscape(it.keywords.join(", "))}`);
       }
-      downloadFile("metaforge-batch.csv", rows.join("\n"), "text/csv;charset=utf-8");
-      showToast("Exported metaforge-batch.csv", "success");
-    });
+  
+      const dz = document.getElementById("batch-dropzone");
+      const fi = document.getElementById("batch-input");
+      dz.addEventListener("click", () => fi.click());
+      dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+      dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+      dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dragover"); addFiles(e.dataTransfer?.files); });
+      fi.addEventListener("change", (e) => addFiles(e.target.files));
+  
+      document.getElementById("btn-gen-all").addEventListener("click", () => controller.generateAll());
+      document.getElementById("btn-pause").addEventListener("click", () => { controller.pause(); showToast("Batch paused.", "info"); });
+      document.getElementById("btn-resume").addEventListener("click", () => { controller.resume(); showToast("Batch resumed.", "info"); });
+      document.getElementById("btn-retry-failed").addEventListener("click", () => controller.retryFailed());
+      document.getElementById("btn-clear-batch").addEventListener("click", () => {
+        batchItems = [];
+        controller.setItems([]);
+        renderBatchList();
+      });
+  
+      document.getElementById("btn-export-csv").addEventListener("click", () => {
+        const rows = ["filename,title,keywords"];
+        for (const it of batchItems) {
+          rows.push(`${csvEscape(it.file.name)},${csvEscape(it.title)},${csvEscape(it.keywords.join(", "))}`);
+        }
+        downloadFile("metaforge-batch.csv", rows.join("\n"), "text/csv;charset=utf-8");
+        showToast("Exported metaforge-batch.csv", "success");
+      });
+  
+      document.getElementById("btn-export-txt").addEventListener("click", () => {
+        const txt = batchItems
+          .map((it) => `Filename: ${it.file.name}\nTitle: ${it.title}\nKeywords: ${it.keywords.join(", ")}\n---`)
+          .join("\n");
+        downloadFile("metaforge-batch.txt", txt);
+        showToast("Exported metaforge-batch.txt", "success");
+      });
+  
+      document.getElementById("btn-copy-all").addEventListener("click", async () => {
+        const txt = batchItems.map((it) => `${it.file.name} | ${it.title} | ${it.keywords.join(", ")}`).join("\n");
+        await navigator.clipboard?.writeText(txt);
+        showToast("Copied all batch titles & keywords.", "success");
+      });
+  
+      renderBatchList();
+    }
+  
+}
 
-    document.getElementById("btn-export-txt").addEventListener("click", () => {
-      const txt = batchItems
-        .map((it) => `Filename: ${it.file.name}\nTitle: ${it.title}\nKeywords: ${it.keywords.join(", ")}\n---`)
-        .join("\n");
-      downloadFile("metaforge-batch.txt", txt);
-      showToast("Exported metaforge-batch.txt", "success");
-    });
-
-    document.getElementById("btn-copy-all").addEventListener("click", async () => {
-      const txt = batchItems.map((it) => `${it.file.name} | ${it.title} | ${it.keywords.join(", ")}`).join("\n");
-      await navigator.clipboard?.writeText(txt);
-      showToast("Copied all batch titles & keywords.", "success");
-    });
-
-    renderBatchList();
-  }
+initPage().catch(error=>console.error(error));
 </script>
 </body>
 </html>

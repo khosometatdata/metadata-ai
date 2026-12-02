@@ -1,6 +1,7 @@
 import { getSession, getUserPreferences, saveUserPreferences, supabase } from "../../supabase-client.js";
 import { APP_CONFIG } from "./config.js";
 
+const LEGACY_KEY_STORAGE="metaforge_gemini_api_key";
 const FIXED_MODEL="gemini-3.1-flash-lite";
 
 const apiRequest=async(path,options={})=>{
@@ -23,6 +24,15 @@ export async function getUserGeminiConfig(){
     const response=await apiRequest("/get-key",{method:"POST",body:"{}"});
     const payload=await response.json().catch(()=>({}));
     configured=Boolean(response.ok&&payload.configured);
+
+    const legacyKey=localStorage.getItem(LEGACY_KEY_STORAGE)||"";
+    if(!configured&&legacyKey){
+      const migrate=await apiRequest("/save-key",{method:"POST",body:JSON.stringify({apiKey:legacyKey})});
+      if(migrate.ok){
+        localStorage.removeItem(LEGACY_KEY_STORAGE);
+        configured=true;
+      }
+    }
   }catch{}
   return {...preferences,primaryKey:configured?"saved":"",hasPrimaryKey:configured,secondaryKey:"",primary:{...(preferences?.primary||{}),selectedModel:FIXED_MODEL},secondary:{...(preferences?.secondary||{}),selectedModel:FIXED_MODEL}};
 }
@@ -33,6 +43,7 @@ export async function saveUserKeySlot(_slot,key){
   const response=await apiRequest("/save-key",{method:"POST",body:JSON.stringify({apiKey:value})});
   const payload=await response.json().catch(()=>({}));
   if(!response.ok||!payload.ok) throw new Error(payload.error||"Gemini API key validation failed.");
+  localStorage.removeItem(LEGACY_KEY_STORAGE);
   return {ok:true,model:FIXED_MODEL};
 }
 
@@ -40,6 +51,7 @@ export async function clearUserKeySlot(){
   const response=await apiRequest("/clear-key",{method:"POST",body:"{}"});
   const payload=await response.json().catch(()=>({}));
   if(!response.ok||!payload.ok) throw new Error(payload.error||"Could not remove Gemini API key.");
+  localStorage.removeItem(LEGACY_KEY_STORAGE);
   return {ok:true};
 }
 

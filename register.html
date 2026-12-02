@@ -6,12 +6,12 @@
   applyTheme(null);
   document.getElementById("app").innerHTML = `
     ${renderSecurityBanner()}${renderPublicNavbar("register")}
-    <main class="container" style="max-width:460px;padding:44px 16px;"><div class="card"><h1 style="margin:0 0 6px;font-size:1.45rem;">Create Your Free Account</h1><p style="margin:0 0 18px;color:var(--text-secondary);font-size:.88rem;">Starts on the Free plan (10 daily credits, up to 3 images per batch) in LocalStorage.</p>
+    <main class="container" style="max-width:460px;padding:44px 16px;"><div class="card"><h1 style="margin:0 0 6px;font-size:1.45rem;">Create Your Free Account</h1><p style="margin:0 0 18px;color:var(--text-secondary);font-size:.88rem;">Starts on the Free plan with server-side usage limits.</p>
     <form id="reg-form" novalidate><div class="form-group"><label class="form-label" for="name">Full Name</label><input id="name" type="text" class="form-control" placeholder="Jordan Taylor" required /></div><div class="form-group"><label class="form-label" for="email">Email Address</label><input id="email" type="email" class="form-control" placeholder="jordan@example.com" required /></div>
     <div class="form-group"><label class="form-label" for="password">Password (8+ chars, letter & number)</label><div class="input-group"><input id="password" type="password" class="form-control" required /><button type="button" id="toggle-pw" class="input-icon-btn">Show</button></div></div>
-    <button type="submit" class="btn btn-primary" style="width:100%;">Start Free</button><p style="margin:14px 0 0;font-size:.85rem;text-align:center;color:var(--text-secondary);">Already have a demo account? <a href="login.html">Log In</a></p></form></div></main>`;
+    <button type="submit" class="btn btn-primary" style="width:100%;">Start Free</button><p style="margin:14px 0 0;font-size:.85rem;text-align:center;color:var(--text-secondary);">Already have an account? <a href="login.html">Log In</a></p></form></div></main>`;
   bindShellEvents(null,false);
   const pwInput=document.getElementById("password"),toggleBtn=document.getElementById("toggle-pw");
   toggleBtn.addEventListener("click",()=>{const isPw=pwInput.type==="password";pwInput.type=isPw?"text":"password";toggleBtn.textContent=isPw?"Hide":"Show";});
-  document.getElementById("reg-form").addEventListener("submit",(e)=>{e.preventDefault();const res=registerUser({name:document.getElementById("name").value,email:pwInput.form.email.value,password:pwInput.value});if(!res.ok){showToast(res.error,"error");return;}showToast("Account created! Redirecting to dashboard...","success");window.location.href="dashboard.html";});
+  document.getElementById("reg-form").addEventListener("submit",async(e)=>{e.preventDefault();const res=await registerUser({name:document.getElementById("name").value,email:document.getElementById("email").value,password:pwInput.value});if(!res.ok){showToast(res.error,"error");return;}showToast(res.session?"Account created.":"Account created. Please verify your email before signing in.","success");window.location.href=res.session?"dashboard.html":"login.html";});
 </script></body></html>

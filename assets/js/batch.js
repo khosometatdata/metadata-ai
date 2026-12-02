@@ -29,14 +29,12 @@ export class BatchController {
   async generateAll(){
     if(this.running) return;
     this.running=true; this.paused=false;
-    let completed=0,failed=0;
-    for(const item of this.items){
-      while(this.paused) await new Promise(r=>setTimeout(r,200));
-      if(item.status==="Completed") continue;
-      const ok=await this.generateOne(item);
-      if(ok) completed++; else failed++;
-      this.emitProgress(completed,failed);
-    }
+    const pending=this.items.filter(item=>item.status!=="Completed");
+    pending.forEach(item=>{item.status="Processing";item.error=null;this.emitItem(item);});
+    const results=await Promise.all(pending.map(item=>this.generateOne(item)));
+    const completed=results.filter(Boolean).length;
+    const failed=results.length-completed;
+    this.emitProgress(completed,failed);
     this.running=false;
     this.options.onComplete?.();
   }

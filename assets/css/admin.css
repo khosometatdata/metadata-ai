@@ -1,0 +1,2 @@
+/* MetaForge AI — Single-Browser Demo Admin Styles */
+.admin-badge-strip{background:var(--accent-soft);border:1px solid rgba(79,70,229,.28);color:var(--accent);padding:7px 14px;border-radius:var(--radius-md);font-size:.8rem;font-weight:600;display:inline-flex;align-items:center;gap:6px}.admin-sidebar-accent .sidebar-link.active{background:rgba(124,58,237,.14);color:var(--secondary-accent)}

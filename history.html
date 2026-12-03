@@ -15,7 +15,7 @@
 
   import { requireAuth } from "./assets/js/auth.js";
   import { applyTheme, renderSecurityBanner, renderCustomerSidebar, bindShellEvents } from "./assets/js/dashboard.js";
-  import { getUserHistory, deleteHistoryRecord, clearUserHistory, exportHistoryToCsv } from "./assets/js/history.js";
+  import { getUserHistory, getHistoryThumbnail, deleteHistoryRecord, clearUserHistory, exportHistoryToCsv } from "./assets/js/history.js";
   import { confirmDialog, formatDateTime, showToast, escapeHtml } from "./assets/js/utils.js";
 
 
@@ -63,6 +63,7 @@
         listEl.innerHTML=records.map(r=>`
           <div class="card" style="margin-bottom:12px;" data-id="${r.id}">
             <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;">
+              <div data-thumb-id="${escapeHtml(r.id)}" style="width:70px;height:70px;flex:0 0 70px;border-radius:8px;border:1px solid var(--border-color);background:var(--bg-subtle);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--text-muted);font-size:.68rem;text-align:center;">Preview</div>
               <div style="flex:1;min-width:240px;">
                 <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong>${escapeHtml(r.title)}</strong><span style="font-size:0.78rem;color:var(--text-muted);">${formatDateTime(r.createdAt)}</span></div>
                 <div style="font-size:0.8rem;color:var(--text-muted);margin:4px 0;">File: <code>${escapeHtml(r.filename)}</code></div>
@@ -71,6 +72,19 @@
               </div>
             </div>
           </div>`).join("");
+        await Promise.all(records.map(async r=>{
+          const thumb=await getHistoryThumbnail(r);
+          if(!thumb) return;
+          const target=listEl.querySelector(`[data-thumb-id="${CSS.escape(String(r.id))}"]`);
+          if(target){
+            target.textContent="";
+            const img=document.createElement("img");
+            img.src=thumb;
+            img.alt=r.filename;
+            img.style.cssText="width:100%;height:100%;object-fit:cover;display:block;";
+            target.appendChild(img);
+          }
+        }));
         listEl.querySelectorAll("[data-id]").forEach(el=>{
           const rec=records.find(x=>x.id===el.dataset.id);
           el.querySelector(".act-copy").addEventListener("click",async()=>{await navigator.clipboard?.writeText("Title: "+rec.title+"\nKeywords: "+(rec.keywords||[]).join(", "));showToast("Copied metadata to clipboard.","success");});

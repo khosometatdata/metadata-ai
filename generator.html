@@ -216,7 +216,7 @@
       saveBtn.addEventListener("click", async () => {
         if (!selectedFile) return;
         try {
-          await addHistoryRecord({filename:selectedFile.name,title:titleInput.value,keywords:currentKeywords});
+          await addHistoryRecord({filename:selectedFile.name,title:titleInput.value,keywords:currentKeywords,thumbDataUrl:previewUrl});
           showToast("Saved metadata record to Generation History.", "success");
         } catch (err) {
           showToast(err.message || "Could not save metadata.", "error");

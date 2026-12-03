@@ -3,7 +3,7 @@ import { getActiveSession, logoutUser } from "./auth.js";
 import { logoutAdmin } from "./admin-auth.js";
 import { escapeHtml } from "./utils.js";
 
-let cachedPreferences = null;
+let cachedPreferences = null;\n\nfunction getCachedTheme(userId) {\n  try { return localStorage.getItem(`mf_theme_${userId}`) || "light"; } catch { return "light"; }\n}
 
 export async function applyTheme(userId) {
   let theme = "light";
@@ -23,7 +23,7 @@ export async function toggleTheme(userId) {
   document.documentElement.setAttribute("data-theme",next);
   if(userId) {
     cachedPreferences={...(cachedPreferences||{}),theme:next};
-    await saveUserPreferences(cachedPreferences).catch(()=>{});
+    try { localStorage.setItem(`mf_theme_${userId}`, next); } catch {}\n    await saveUserPreferences(cachedPreferences).catch(()=>{});
   } else localStorage.setItem("mf_public_theme",next);
 }
 
@@ -45,7 +45,7 @@ export function renderAdminSidebar(activeKey="admin"){
 }
 
 export function bindShellEvents(userId=null,isAdmin=false){
-  const themeBtn=document.getElementById("mf-theme-toggle");if(themeBtn)themeBtn.addEventListener("click",()=>toggleTheme(userId));
+  const themeBtn=document.getElementById("mf-theme-toggle");if(themeBtn)themeBtn.addEventListener("click",()=>toggleTheme(userId));\n  document.querySelectorAll("#mf-sidebar a.sidebar-link").forEach(link=>{\n    link.addEventListener("pointerenter",()=>{\n      const href=link.getAttribute("href");\n      if(href&&!document.querySelector(`link[rel="prefetch"][href="${href}"]`)){\n        const prefetch=document.createElement("link");\n        prefetch.rel="prefetch"; prefetch.href=href;\n        document.head.appendChild(prefetch);\n      }\n    },{passive:true});\n  });
   const mobile=document.getElementById("mf-mobile-menu"),sidebar=document.getElementById("mf-sidebar");if(mobile&&sidebar)mobile.addEventListener("click",()=>sidebar.classList.toggle("open"));
   const logout=document.getElementById("mf-logout-btn");if(logout)logout.addEventListener("click",async()=>{await logoutUser();location.href="login.html"});
   const adminLogout=document.getElementById("mf-admin-logout");if(adminLogout)adminLogout.addEventListener("click",async()=>{await logoutAdmin();location.href="admin-login.html"});

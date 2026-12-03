@@ -3,17 +3,21 @@ import { getActiveSession, logoutUser } from "./auth.js";
 import { logoutAdmin } from "./admin-auth.js";
 import { escapeHtml } from "./utils.js";
 
-let cachedPreferences = null;\n\nfunction getCachedTheme(userId) {\n  try { return localStorage.getItem(`mf_theme_${userId}`) || "light"; } catch { return "light"; }\n}
+let cachedPreferences = null;
+
+function getCachedTheme(userId) {
+  try { return localStorage.getItem(`mf_theme_${userId}`) || "light"; } catch { return "light"; }
+}
 
 export async function applyTheme(userId) {
-  let theme = "light";
+  let theme = userId ? getCachedTheme(userId) : (localStorage.getItem("mf_public_theme") || "light");
+  document.documentElement.setAttribute("data-theme", theme);
   if (userId) {
     cachedPreferences = await getUserPreferences().catch(()=>null);
-    theme = cachedPreferences?.theme || "light";
-  } else {
-    theme = localStorage.getItem("mf_public_theme") || "light";
+    theme = cachedPreferences?.theme || theme;
+    try { localStorage.setItem(`mf_theme_${userId}`, theme); } catch {}
+    document.documentElement.setAttribute("data-theme", theme);
   }
-  document.documentElement.setAttribute("data-theme", theme);
   return theme;
 }
 
@@ -23,7 +27,8 @@ export async function toggleTheme(userId) {
   document.documentElement.setAttribute("data-theme",next);
   if(userId) {
     cachedPreferences={...(cachedPreferences||{}),theme:next};
-    try { localStorage.setItem(`mf_theme_${userId}`, next); } catch {}\n    await saveUserPreferences(cachedPreferences).catch(()=>{});
+    try { localStorage.setItem(`mf_theme_${userId}`, next); } catch {}
+    await saveUserPreferences(cachedPreferences).catch(()=>{});
   } else localStorage.setItem("mf_public_theme",next);
 }
 
@@ -45,8 +50,25 @@ export function renderAdminSidebar(activeKey="admin"){
 }
 
 export function bindShellEvents(userId=null,isAdmin=false){
-  const themeBtn=document.getElementById("mf-theme-toggle");if(themeBtn)themeBtn.addEventListener("click",()=>toggleTheme(userId));\n  document.querySelectorAll("#mf-sidebar a.sidebar-link").forEach(link=>{\n    link.addEventListener("pointerenter",()=>{\n      const href=link.getAttribute("href");\n      if(href&&!document.querySelector(`link[rel="prefetch"][href="${href}"]`)){\n        const prefetch=document.createElement("link");\n        prefetch.rel="prefetch"; prefetch.href=href;\n        document.head.appendChild(prefetch);\n      }\n    },{passive:true});\n  });
-  const mobile=document.getElementById("mf-mobile-menu"),sidebar=document.getElementById("mf-sidebar");if(mobile&&sidebar)mobile.addEventListener("click",()=>sidebar.classList.toggle("open"));
-  const logout=document.getElementById("mf-logout-btn");if(logout)logout.addEventListener("click",async()=>{await logoutUser();location.href="login.html"});
-  const adminLogout=document.getElementById("mf-admin-logout");if(adminLogout)adminLogout.addEventListener("click",async()=>{await logoutAdmin();location.href="admin-login.html"});
+  const themeBtn=document.getElementById("mf-theme-toggle");
+  if(themeBtn)themeBtn.addEventListener("click",()=>toggleTheme(userId));
+
+  document.querySelectorAll("#mf-sidebar a.sidebar-link").forEach(link=>{
+    link.addEventListener("pointerenter",()=>{
+      const href=link.getAttribute("href");
+      if(href&&!document.querySelector(`link[rel="prefetch"][href="${href}"]`)){
+        const prefetch=document.createElement("link");
+        prefetch.rel="prefetch";
+        prefetch.href=href;
+        document.head.appendChild(prefetch);
+      }
+    },{passive:true});
+  });
+
+  const mobile=document.getElementById("mf-mobile-menu"),sidebar=document.getElementById("mf-sidebar");
+  if(mobile&&sidebar)mobile.addEventListener("click",()=>sidebar.classList.toggle("open"));
+  const logout=document.getElementById("mf-logout-btn");
+  if(logout)logout.addEventListener("click",async()=>{await logoutUser();location.href="login.html"});
+  const adminLogout=document.getElementById("mf-admin-logout");
+  if(adminLogout)adminLogout.addEventListener("click",async()=>{await logoutAdmin();location.href="admin-login.html"});
 }

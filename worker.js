@@ -133,14 +133,20 @@ export default {
     if(!quota.allowed) return json({error:'Daily generation limit reached',used:quota.used,limit:quota.limit,remaining:quota.remaining},429)
 
     const prompt='Analyze this stock image and return JSON only. Generate a concise commercial stock-image title and exactly '+keywordCount+' relevant single-word or short-phrase keywords. Avoid brands, copyrighted characters, unsupported claims, duplicates, and keyword stuffing. Return: {\"title\":\"...\",\"keywords\":[\"...\"]}.'
-    const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key='+encodeURIComponent(apiKey),{
-      method:'POST',
-      headers:{'content-type':'application/json'},
-      body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:body.mimeType,data:body.imageBase64}}]}],generationConfig:{responseMimeType:'application/json',temperature:0.4}})
-    })
+    let response
+    try{
+      response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key='+encodeURIComponent(apiKey),{
+        method:'POST',
+        headers:{'content-type':'application/json'},
+        body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:body.mimeType,data:body.imageBase64}}]}],generationConfig:{responseMimeType:'application/json',temperature:0.4}})
+      })
+    }catch(error){
+      await supabaseFetch(env,'/rest/v1/rpc/refund_generation_quota',auth,{method:'POST',body:JSON.stringify({p_count:1})}).catch(()=>{})
+      return json({error:'Generation failed',detail:'Upstream generation request failed'},502)
+    }
     if(!response.ok){
       const detail=await response.text();
-      await supabaseFetch(env,'/rest/v1/rpc/refund_generation_quota',auth,{method:'POST',body:JSON.stringify({p_count:1})});
+      await supabaseFetch(env,'/rest/v1/rpc/refund_generation_quota',auth,{method:'POST',body:JSON.stringify({p_count:1})}).catch(()=>{})
       return json({error:'Generation failed',detail:detail.slice(0,500)},502)
     }
     const result=await response.json()

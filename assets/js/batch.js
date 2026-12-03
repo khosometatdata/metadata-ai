@@ -31,9 +31,15 @@ export class BatchController {
     this.running=true; this.paused=false;
     const pending=this.items.filter(item=>item.status!=="Completed");
     pending.forEach(item=>{item.status="Processing";item.error=null;this.emitItem(item);});
-    const results=await Promise.all(pending.map(item=>this.generateOne(item)));
-    const completed=results.filter(Boolean).length;
-    const failed=results.length-completed;
+    const concurrency=3;
+    let completed=0, failed=0;
+    for(let i=0;i<pending.length;i+=concurrency){
+      const chunk=pending.slice(i,i+concurrency);
+      const results=await Promise.all(chunk.map(item=>this.generateOne(item)));
+      completed+=results.filter(Boolean).length;
+      failed+=results.length-results.filter(Boolean).length;
+      this.emitProgress(completed,failed);
+    }
     this.emitProgress(completed,failed);
     this.running=false;
     this.options.onComplete?.();

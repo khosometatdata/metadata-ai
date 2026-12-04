@@ -18,7 +18,7 @@
   import { validateImageFile } from "./assets/js/metadata.js";
   import { BatchController } from "./assets/js/batch.js";
   import { getUserSubscription, recordGenerationUsage } from "./assets/js/subscriptions.js";
-  import { addHistoryRecord } from "./assets/js/history.js";
+  import { addHistoryRecord, exportStockCsv } from "./assets/js/history.js";
   import { getUserPreferences } from "./supabase-client.js";
   import { APP_CONFIG } from "./assets/js/config.js";
   import { csvEscape, downloadFile, formatBytes, generateId, sanitizeTitle, showToast, escapeHtml } from "./assets/js/utils.js";
@@ -224,15 +224,31 @@ async function initPage(){
         renderBatchList();
       });
   
-      document.getElementById("btn-export-csv").addEventListener("click", () => {
-        const rows = ["filename,title,keywords"];
-        for (const it of batchItems) {
-          rows.push(`${csvEscape(it.file.name)},${csvEscape(it.title)},${csvEscape(it.keywords.join(", "))}`);
+      document.getElementById("btn-export-csv").addEventListener("click", async () => {
+        const records=batchItems.map(it=>({filename:it.file.name,title:it.title,keywords:it.keywords}));
+        const site=await chooseExportSite();
+        if(site){
+          exportStockCsv(records,site);
+          showToast("Exported "+(site==="freepik"?"Freepik":site==="adobe"?"Adobe Stock":"Shutterstock")+" CSV.","success");
         }
-        downloadFile("metaforge-batch.csv", rows.join("\n"), "text/csv;charset=utf-8");
-        showToast("Exported metaforge-batch.csv", "success");
       });
-  
+
+      function chooseExportSite(){
+        return new Promise(resolve=>{
+          const existing=document.getElementById("stock-export-modal");
+          if(existing) existing.remove();
+          const modal=document.createElement("div");
+          modal.id="stock-export-modal";
+          modal.style.cssText="position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:20px;";
+          modal.innerHTML='<div class="card" style="width:min(420px,100%);padding:22px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;"><div><h3 class="card-title" style="margin:0;">Export CSV</h3><div style="font-size:.82rem;color:var(--text-muted);margin-top:3px;">Choose the stock-site format</div></div><button type="button" class="btn btn-ghost btn-sm" data-export-close>&times;</button></div><div style="display:grid;gap:8px;"><button type="button" class="btn btn-secondary" data-export-site="shutterstock">Shutterstock</button><button type="button" class="btn btn-secondary" data-export-site="freepik">Freepik</button><button type="button" class="btn btn-secondary" data-export-site="adobe">Adobe Stock</button></div></div>';
+          document.body.appendChild(modal);
+          const close=()=>{modal.remove();resolve(null);};
+          modal.querySelector("[data-export-close]").onclick=close;
+          modal.addEventListener("click",e=>{if(e.target===modal)close();});
+          modal.querySelectorAll("[data-export-site]").forEach(btn=>btn.onclick=()=>{const site=btn.dataset.exportSite;modal.remove();resolve(site);});
+        });
+      }
+
       document.getElementById("btn-export-txt").addEventListener("click", () => {
         const txt = batchItems
           .map((it) => `Filename: ${it.file.name}\nTitle: ${it.title}\nKeywords: ${it.keywords.join(", ")}\n---`)

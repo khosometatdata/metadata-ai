@@ -15,7 +15,7 @@
 
   import { requireAuth } from "./assets/js/auth.js";
   import { applyTheme, renderSecurityBanner, renderCustomerSidebar, bindShellEvents } from "./assets/js/dashboard.js";
-  import { getUserHistory, getHistoryThumbnail, deleteHistoryRecord, clearUserHistory, exportHistoryToCsv } from "./assets/js/history.js";
+  import { getUserHistory, getHistoryThumbnail, deleteHistoryRecord, clearUserHistory, exportStockCsv } from "./assets/js/history.js";
   import { confirmDialog, formatDateTime, showToast, escapeHtml } from "./assets/js/utils.js";
 
 
@@ -94,7 +94,41 @@
   
       document.getElementById("search-hist").addEventListener("input",renderList);
       document.getElementById("filter-date").addEventListener("change",renderList);
-      document.getElementById("btn-export-hist").addEventListener("click",async()=>{exportHistoryToCsv(await getUserHistory());showToast("Exported history CSV.","success");});
+      document.getElementById("btn-export-hist").addEventListener("click",async()=>{
+        const records=await getUserHistory();
+        const site=await chooseExportSite();
+        if(site){
+          exportStockCsv(records,site);
+          showToast(`Exported ${site==="freepik"?"Freepik":site==="adobe"?"Adobe Stock":"Shutterstock"} CSV.`,"success");
+        }
+      });
+
+      function chooseExportSite(){
+        return new Promise(resolve=>{
+          const existing=document.getElementById("stock-export-modal");
+          if(existing) existing.remove();
+          const modal=document.createElement("div");
+          modal.id="stock-export-modal";
+          modal.style.cssText="position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:20px;";
+          modal.innerHTML=`
+            <div class="card" style="width:min(420px,100%);padding:22px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;">
+                <div><h3 class="card-title" style="margin:0;">Export CSV</h3><div style="font-size:.82rem;color:var(--text-muted);margin-top:3px;">Choose the stock-site format</div></div>
+                <button type="button" class="btn btn-ghost btn-sm" data-export-close>&times;</button>
+              </div>
+              <div style="display:grid;gap:8px;">
+                <button type="button" class="btn btn-secondary" data-export-site="shutterstock">Shutterstock</button>
+                <button type="button" class="btn btn-secondary" data-export-site="freepik">Freepik</button>
+                <button type="button" class="btn btn-secondary" data-export-site="adobe">Adobe Stock</button>
+              </div>
+            </div>`;
+          document.body.appendChild(modal);
+          const close=()=>{modal.remove();resolve(null);};
+          modal.querySelector("[data-export-close]").onclick=close;
+          modal.addEventListener("click",e=>{if(e.target===modal)close();});
+          modal.querySelectorAll("[data-export-site]").forEach(btn=>btn.onclick=()=>{const site=btn.dataset.exportSite;modal.remove();resolve(site);});
+        });
+      }
       document.getElementById("btn-clear-hist").addEventListener("click",async()=>{
         const ok=await confirmDialog({title:"Clear All History?",message:"This removes all saved metadata history entries for your account.",confirmText:"Clear History",danger:true});
         if(ok){await clearUserHistory();showToast("History cleared.","info");renderList();}

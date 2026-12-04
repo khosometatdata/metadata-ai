@@ -51,17 +51,78 @@ export async function clearUserHistory() {
   return true;
 }
 
-export function exportHistoryToCsv(records=[]) {
-  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines=["filename,title,keywords,date"];
-  for (const r of records) {
-    lines.push([esc(r.filename),esc(r.title),esc((r.keywords||[]).join(", ")),esc(r.createdAt)].join(","));
-  }
-  const blob=new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8"});
+function csvEscape(value) {
+  return `"${String(value ?? "").replace(/"/g, '""')}"`;
+}
+
+function freepikEscape(value) {
+  return String(value ?? "").replace(/"/g, '""');
+}
+
+function downloadCsv(filename, content) {
+  const blob=new Blob(["\\ufeff",content],{type:"text/csv;charset=utf-8"});
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");
   a.href=url;
-  a.download="metaforge-history.csv";
+  a.download=filename;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+export function exportStockCsv(records=[], site="shutterstock") {
+  const rows=Array.isArray(records)?records:[];
+  const safeSite=String(site).toLowerCase();
+
+  if(safeSite==="freepik"){
+    const lines=["filename;title;tags;is_ai;people_count"];
+    for(const r of rows){
+      const tags=(r.keywords||[]).map(String).join(", ");
+      lines.push([
+        freepikEscape(r.filename),
+        freepikEscape(r.title),
+        freepikEscape(tags),
+        "no",
+        "0"
+      ].join(";"));
+    }
+    downloadCsv("metaforge-freepik.csv",lines.join("\n"));
+    return;
+  }
+
+  if(safeSite==="adobe"){
+    const lines=["Filename,Title,Keywords,Category,Releases"];
+    for(const r of rows){
+      const keywords=(r.keywords||[]).map(String).slice(0,49).join(", ");
+      lines.push([
+        csvEscape(r.filename),
+        csvEscape(String(r.title||"").slice(0,200)),
+        csvEscape(keywords),
+        csvEscape("3"),
+        csvEscape("")
+      ].join(","));
+    }
+    downloadCsv("metaforge-adobe-stock.csv",lines.join("\n"));
+    return;
+  }
+
+  const lines=["Filename,Description,Keywords,Categories,Editorial,Mature content,illustration"];
+  for(const r of rows){
+    const keywords=(r.keywords||[]).map(String).join(",");
+    lines.push([
+      csvEscape(r.filename),
+      csvEscape(r.title),
+      csvEscape(keywords),
+      csvEscape(""),
+      csvEscape("no"),
+      csvEscape("no"),
+      csvEscape("no")
+    ].join(","));
+  }
+  downloadCsv("metaforge-shutterstock.csv",lines.join("\n"));
+}
+
+export function exportHistoryToCsv(records=[]) {
+  exportStockCsv(records,"shutterstock");
 }

@@ -60,7 +60,7 @@ function freepikEscape(value) {
 }
 
 function downloadCsv(filename, content) {
-  const blob=new Blob(["\\ufeff",content],{type:"text/csv;charset=utf-8"});
+  const blob=new Blob([content],{type:"text/csv;charset=utf-8"});
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");
   a.href=url;

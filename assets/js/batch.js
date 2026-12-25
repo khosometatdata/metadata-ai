@@ -13,7 +13,7 @@ export class BatchController {
   async generateOne(item){
     item.status="Processing"; item.error=null; this.emitItem(item);
     try{
-      const result=await generateImageMetadata({file:item.file,keywordTarget:this.options.keywordTarget||25});
+      const result=await generateImageMetadata({file:item.file,keywordTarget:this.options.keywordTarget||25,prefix:this.options.prefix||"",suffix:this.options.suffix||""});
       item.title=result.title;
       item.keywords=result.keywords;
       item.status="Completed";

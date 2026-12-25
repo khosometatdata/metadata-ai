@@ -494,3 +494,5 @@ For a solo project or small team, the free tier is usually sufficient for months
 ---
 *Generated: 2026-12-01*
 *MetaForge AI SaaS Production Deployment Guide*
+
+<!-- Cloudflare deployment trigger: 2026-12-26 -->

@@ -76,13 +76,13 @@ async function toBase64(file){
   return comma>=0?dataUrl.slice(comma+1):dataUrl;
 }
 
-export async function generateImageMetadata({file,keywordTarget=APP_CONFIG.defaultKeywordTarget}){
+export async function generateImageMetadata({file,keywordTarget=APP_CONFIG.defaultKeywordTarget,prefix="",suffix=""}){
   const session=await getSession();if(!session) throw new Error("Authentication required.");
   const imageBase64=await toBase64(file);
   const response=await fetch(APP_CONFIG.apiBase+"/generate",{
     method:"POST",
     headers:{"content-type":"application/json","authorization":"Bearer "+session.access_token},
-    body:JSON.stringify({imageBase64,mimeType:file.type,keywordCount:keywordTarget})
+    body:JSON.stringify({imageBase64,mimeType:file.type,keywordCount:keywordTarget,prefix:String(prefix||"").trim(),suffix:String(suffix||"").trim()})
   });
   const payload=await response.json().catch(()=>({}));
   if(!response.ok) throw new Error(payload.error||"Generation failed.");

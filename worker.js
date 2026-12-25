@@ -162,10 +162,12 @@ export default {
       if(!parsed.title||!Array.isArray(parsed.keywords)) throw new Error('Invalid metadata')
       const keywords=parsed.keywords.map(String).slice(0,keywordCount)
       if(!keywords.length) throw new Error('No keywords')
-      let title=String(parsed.title).trim()
-      if(titlePrefix) title=title.toLowerCase().startsWith(titlePrefix.toLowerCase())?title:(titlePrefix+' '+title)
-      if(titleSuffix) title=title.toLowerCase().endsWith(titleSuffix.toLowerCase())?title:(title+' '+titleSuffix)
-      title=title.replace(/\s+/g,' ').trim().slice(0,100).trim()
+      let baseTitle=String(parsed.title).replace(/\s+/g,' ').trim()
+      const prefixPart=titlePrefix?titlePrefix+' ':''
+      const suffixPart=titleSuffix?' '+titleSuffix:''
+      const available=Math.max(1,100-prefixPart.length-suffixPart.length)
+      baseTitle=baseTitle.slice(0,available).trim()
+      let title=(prefixPart+baseTitle+suffixPart).replace(/\s+/g,' ').trim().slice(0,100).trim()
       return json({title,keywords,remaining:quota.remaining,model:'gemini-3.1-flash-lite'})
     }catch{
       await supabaseFetch(env,'/rest/v1/rpc/refund_generation_quota',auth,{method:'POST',body:JSON.stringify({p_count:1})});

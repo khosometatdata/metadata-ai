@@ -29,11 +29,11 @@ async function initPage(){
     if (session) {
       applyTheme(session.userId);
       const [sub, userSettings] = await Promise.all([getUserSubscription(), getUserPreferences()]);
-      let batchItems = [];
+      let batchItems = [];\n      let titlePrefix = "";\n      let titleSuffix = "";
   
       const controller = new BatchController({
         language: userSettings?.language || APP_CONFIG.defaultLanguage,
-        keywordTarget: userSettings?.default_keyword_count || APP_CONFIG.defaultKeywordTarget,
+        keywordTarget: userSettings?.default_keyword_count || APP_CONFIG.defaultKeywordTarget,\n        prefix: titlePrefix,\n        suffix: titleSuffix,
         onItemUpdate: async (item, meta = {}) => {
           if (meta.newlyCompleted && item.status === "Completed") {
             recordGenerationUsage(1);
@@ -214,7 +214,7 @@ async function initPage(){
       dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dragover"); addFiles(e.dataTransfer?.files); });
       fi.addEventListener("change", (e) => addFiles(e.target.files));
   
-      document.getElementById("btn-gen-all").addEventListener("click", () => controller.generateAll());
+      document.getElementById("batch-title-prefix").addEventListener("input", (e) => { titlePrefix = e.target.value; controller.options.prefix = titlePrefix; });\n      document.getElementById("batch-title-suffix").addEventListener("input", (e) => { titleSuffix = e.target.value; controller.options.suffix = titleSuffix; });\n      document.getElementById("btn-gen-all").addEventListener("click", () => { controller.options.prefix = titlePrefix; controller.options.suffix = titleSuffix; controller.generateAll(); });
       document.getElementById("btn-pause").addEventListener("click", () => { controller.pause(); showToast("Batch paused.", "info"); });
       document.getElementById("btn-resume").addEventListener("click", () => { controller.resume(); showToast("Batch resumed.", "info"); });
       document.getElementById("btn-retry-failed").addEventListener("click", () => controller.retryFailed());

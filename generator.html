@@ -90,7 +90,11 @@
                     <label class="form-label" for="title-input" style="margin-bottom:0;">Title</label>
                     <span id="title-counter" class="badge badge-neutral">0 / 100</span>
                   </div>
-                  <input id="title-input" type="text" class="form-control" maxlength="100" placeholder="Generated stock title appears here..." style="margin-top:6px;" />\n                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">\n                    <div><label class="form-label" for="title-prefix" style="font-size:0.8rem;">Prefix (optional)</label><input id="title-prefix" type="text" class="form-control" maxlength="40" placeholder="e.g. 3D Illustration" /></div>\n                    <div><label class="form-label" for="title-suffix" style="font-size:0.8rem;">Suffix (optional)</label><input id="title-suffix" type="text" class="form-control" maxlength="40" placeholder="e.g. Isolated on Transparent Background" /></div>\n                  </div>
+                  <input id="title-input" type="text" class="form-control" maxlength="100" placeholder="Generated stock title appears here..." style="margin-top:6px;" />
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+                    <div><label class="form-label" for="title-prefix" style="font-size:0.8rem;">Prefix (optional)</label><input id="title-prefix" type="text" class="form-control" maxlength="40" placeholder="e.g. 3D Illustration" /></div>
+                    <div><label class="form-label" for="title-suffix" style="font-size:0.8rem;">Suffix (optional)</label><input id="title-suffix" type="text" class="form-control" maxlength="40" placeholder="e.g. Isolated on Transparent Background" /></div>
+                  </div>
                 </div>
   
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
@@ -128,7 +132,9 @@
       const titleCounter = document.getElementById("title-counter");
       const kwCounter = document.getElementById("kw-counter");
       const kwChips = document.getElementById("kw-chips");
-      const saveBtn = document.getElementById("btn-save-history");\n      const prefixInput = document.getElementById("title-prefix");\n      const suffixInput = document.getElementById("title-suffix");
+      const saveBtn = document.getElementById("btn-save-history");
+      const prefixInput = document.getElementById("title-prefix");
+      const suffixInput = document.getElementById("title-suffix");
   
       function renderEditor() {
         currentTitle = sanitizeTitle(titleInput.value, APP_CONFIG.maxTitleLength);

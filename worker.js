@@ -126,6 +126,8 @@ export default {
     if(typeof body.imageBase64!=='string'||body.imageBase64.length>12_000_000) return json({error:'Image is too large'},400)
 
     const keywordCount=Math.min(Math.max(Number(body.keywordCount)||25,5),100)
+    const titlePrefix=typeof body.prefix==='string'?body.prefix.trim().slice(0,40):''
+    const titleSuffix=typeof body.suffix==='string'?body.suffix.trim().slice(0,40):''
     const quotaResponse=await supabaseFetch(env,'/rest/v1/rpc/consume_generation_quota',auth,{method:'POST',body:JSON.stringify({p_count:1})})
     const quotaText=await quotaResponse.text()
     if(!quotaResponse.ok) return json({error:'Quota check failed',detail:quotaText.slice(0,300)},503)
@@ -160,7 +162,11 @@ export default {
       if(!parsed.title||!Array.isArray(parsed.keywords)) throw new Error('Invalid metadata')
       const keywords=parsed.keywords.map(String).slice(0,keywordCount)
       if(!keywords.length) throw new Error('No keywords')
-      return json({title:String(parsed.title),keywords,remaining:quota.remaining,model:'gemini-3.1-flash-lite'})
+      let title=String(parsed.title).trim()
+      if(titlePrefix) title=title.toLowerCase().startsWith(titlePrefix.toLowerCase())?title:(titlePrefix+' '+title)
+      if(titleSuffix) title=title.toLowerCase().endsWith(titleSuffix.toLowerCase())?title:(title+' '+titleSuffix)
+      title=title.replace(/\s+/g,' ').trim().slice(0,100).trim()
+      return json({title,keywords,remaining:quota.remaining,model:'gemini-3.1-flash-lite'})
     }catch{
       await supabaseFetch(env,'/rest/v1/rpc/refund_generation_quota',auth,{method:'POST',body:JSON.stringify({p_count:1})});
       return json({error:'Generation failed'},502)

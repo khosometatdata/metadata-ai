@@ -90,6 +90,16 @@ async function initPage(){
                 <div style="font-size:0.82rem;color:var(--text-muted);margin-top:4px;">JPG, JPEG, PNG, WEBP • Max ${APP_CONFIG.maxFileSizeMB} MB each</div>
                 <input id="batch-input" type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden />
               </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">
+                <div>
+                  <label class="form-label" for="batch-title-prefix" style="font-size:0.8rem;">Title Prefix (optional)</label>
+                  <input id="batch-title-prefix" type="text" class="form-control" maxlength="40" placeholder="e.g. 3D Illustration" />
+                </div>
+                <div>
+                  <label class="form-label" for="batch-title-suffix" style="font-size:0.8rem;">Title Suffix (optional)</label>
+                  <input id="batch-title-suffix" type="text" class="form-control" maxlength="40" placeholder="e.g. Isolated on Transparent Background" />
+                </div>
+              </div>
               <div style="margin-top:14px;">
                 <div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:4px;">
                   <span>Batch Progress</span>

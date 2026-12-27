@@ -1,13 +1,16 @@
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json','access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'}})
 
+const getSupabaseUrl=(env)=>env.SUPABASE_URL||env.VITE_SUPABASE_URL
+const getSupabaseAnonKey=(env)=>env.SUPABASE_ANON_KEY||env.VITE_SUPABASE_ANON_KEY
+
 const supabaseFetch=async(env,path,auth,options={})=>{
-  const headers={...(options.headers||{}),authorization:auth,apikey:env.SUPABASE_ANON_KEY,'content-type':'application/json'}
-  return fetch(env.SUPABASE_URL+path,{...options,headers})
+  const headers={...(options.headers||{}),authorization:auth,apikey:getSupabaseAnonKey(env),'content-type':'application/json'}
+  return fetch(getSupabaseUrl(env)+path,{...options,headers})
 }
 
 const getAuthUser=async(env,auth)=>{
   if(!auth.toLowerCase().startsWith('bearer ')) return null
-  const response=await fetch(env.SUPABASE_URL+'/auth/v1/user',{headers:{authorization:auth,apikey:env.SUPABASE_ANON_KEY}})
+  const response=await fetch(getSupabaseUrl(env)+'/auth/v1/user',{headers:{authorization:auth,apikey:getSupabaseAnonKey(env)}})
   if(!response.ok) return null
   return response.json().catch(()=>null)
 }
@@ -77,14 +80,14 @@ export default {
     const url=new URL(request.url)
 
     if(url.pathname==='/api/health'){
-      return json({ok:true,geminiConfigured:Boolean(env.GEMINI_API_KEY),supabaseConfigured:Boolean(env.SUPABASE_URL&&env.SUPABASE_ANON_KEY),keyEncryptionConfigured:Boolean(env.GEMINI_KEY_ENCRYPTION_SECRET)})
+      return json({ok:true,geminiConfigured:Boolean(env.GEMINI_API_KEY),supabaseConfigured:Boolean(getSupabaseUrl(env)&&getSupabaseAnonKey(env)),keyEncryptionConfigured:Boolean(env.GEMINI_KEY_ENCRYPTION_SECRET)})
     }
 
     if(!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
     const allowedPaths=['/api/generate','/api/validate-key','/api/save-key','/api/get-key','/api/clear-key']
     if(!allowedPaths.includes(url.pathname)) return json({error:'Not found'},404)
     if(request.method!=='POST') return json({error:'Method not allowed'},405)
-    if(!env.SUPABASE_URL||!env.SUPABASE_ANON_KEY) return json({error:'Supabase service is not configured'},503)
+    if(!getSupabaseUrl(env)||!getSupabaseAnonKey(env)) return json({error:'Supabase service is not configured'},503)
 
     const auth=request.headers.get('authorization')||''
     const user=await getAuthUser(env,auth)
